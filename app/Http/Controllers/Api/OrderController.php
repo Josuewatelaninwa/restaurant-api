@@ -87,6 +87,7 @@ class OrderController extends Controller
             'restaurantTable',
             'user',
             'orderItems.menuItem',
+            'payments.caissier',
         ]);
         $user = $request->user();
 
@@ -178,6 +179,7 @@ class OrderController extends Controller
             'restaurantTable',
             'user',
             'orderItems.menuItem',
+            'payments.caissier',
         ]));
     }
 

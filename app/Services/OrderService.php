@@ -43,7 +43,7 @@ class OrderService
                 'user_id' => $server->id,
                 'nom_client' => $attributes['nom_client'] ?? null,
                 'statut' => OrderStatus::EnAttente,
-                'total' => $this->formatCents($pricedItems['total_cents']),
+                'total' => MoneyAmount::fromCents($pricedItems['total_cents']),
             ]);
 
             foreach ($pricedItems['items'] as $item) {
@@ -54,7 +54,12 @@ class OrderService
                 $table->update(['statut' => 'occupee']);
             }
 
-            return $order->load(['restaurantTable', 'user', 'orderItems.menuItem']);
+            return $order->load([
+                'restaurantTable',
+                'user',
+                'orderItems.menuItem',
+                'payments.caissier',
+            ]);
         });
     }
 
@@ -83,10 +88,15 @@ class OrderService
             }
 
             $lockedOrder->update([
-                'total' => $this->formatCents($pricedItems['total_cents']),
+                'total' => MoneyAmount::fromCents($pricedItems['total_cents']),
             ]);
 
-            return $lockedOrder->load(['restaurantTable', 'user', 'orderItems.menuItem']);
+            return $lockedOrder->load([
+                'restaurantTable',
+                'user',
+                'orderItems.menuItem',
+                'payments.caissier',
+            ]);
         });
     }
 
@@ -141,7 +151,12 @@ class OrderService
                 $this->releaseTableIfNoActiveOrders($table);
             }
 
-            return $lockedOrder->load(['restaurantTable', 'user', 'orderItems.menuItem']);
+            return $lockedOrder->load([
+                'restaurantTable',
+                'user',
+                'orderItems.menuItem',
+                'payments.caissier',
+            ]);
         });
     }
 
@@ -202,7 +217,7 @@ class OrderService
             }
 
             $quantity = (int) $item['quantite'];
-            $unitPriceCents = $this->toCents((string) $menuItem->getRawOriginal('prix'));
+            $unitPriceCents = MoneyAmount::toCents((string) $menuItem->getRawOriginal('prix'));
             $totalCents += $unitPriceCents * $quantity;
 
             if ($totalCents > self::MAX_ORDER_TOTAL_CENTS) {
@@ -214,7 +229,7 @@ class OrderService
             $pricedItems[] = [
                 'menu_item_id' => $menuItemId,
                 'quantite' => $quantity,
-                'prix_unitaire' => $this->formatCents($unitPriceCents),
+                'prix_unitaire' => MoneyAmount::fromCents($unitPriceCents),
                 'note' => $item['note'] ?? null,
             ];
         }
@@ -223,23 +238,5 @@ class OrderService
             'items' => $pricedItems,
             'total_cents' => $totalCents,
         ];
-    }
-
-    /**
-     * Convertit une valeur décimale à deux chiffres en centimes sans addition flottante.
-     */
-    private function toCents(string $amount): int
-    {
-        [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '00');
-
-        return ((int) $whole * 100) + (int) str_pad(substr($fraction, 0, 2), 2, '0');
-    }
-
-    /**
-     * Formate un montant en centimes au format décimal attendu par MySQL.
-     */
-    private function formatCents(int $amount): string
-    {
-        return intdiv($amount, 100).'.'.str_pad((string) ($amount % 100), 2, '0', STR_PAD_LEFT);
     }
 }

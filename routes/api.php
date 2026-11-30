@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\MenuItemController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RestaurantTableController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,14 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])
         ->name('orders.status');
+    Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])
+        ->middleware('role:caissier,admin')
+        ->name('orders.payments.store');
+    Route::middleware('role:caissier,admin')->group(function (): void {
+        Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/summary', [PaymentController::class, 'summary'])->name('payments.summary');
+        Route::get('/payments/{payment}', [PaymentController::class, 'show'])->name('payments.show');
+    });
     Route::get('/tables', [RestaurantTableController::class, 'index'])->name('tables.index');
     Route::get('/tables/{table}', [RestaurantTableController::class, 'show'])->name('tables.show');
 
