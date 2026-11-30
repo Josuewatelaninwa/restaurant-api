@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,10 @@ class Order extends Model
 
     protected $casts = [
         'total' => 'decimal:2',
+        'statut' => OrderStatus::class,
+        'preparation_started_at' => 'datetime',
+        'ready_at' => 'datetime',
+        'served_at' => 'datetime',
     ];
 
     public function restaurantTable(): BelongsTo

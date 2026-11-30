@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\MenuItemController;
+use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\RestaurantTableController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])
@@ -21,6 +23,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/categories/{category}', [CategoryController::class, 'show'])->name('categories.show');
     Route::get('/menu-items', [MenuItemController::class, 'index'])->name('menu-items.index');
     Route::get('/menu-items/{menu_item}', [MenuItemController::class, 'show'])->name('menu-items.show');
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])
+        ->name('orders.status');
+    Route::get('/tables', [RestaurantTableController::class, 'index'])->name('tables.index');
+    Route::get('/tables/{table}', [RestaurantTableController::class, 'show'])->name('tables.show');
 
     Route::middleware('role:admin')->group(function (): void {
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
@@ -34,6 +42,18 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->name('menu-items.update');
         Route::delete('/menu-items/{menu_item}', [MenuItemController::class, 'destroy'])
             ->name('menu-items.destroy');
+        Route::delete('/orders/{order}', [OrderController::class, 'destroy'])->name('orders.destroy');
+        Route::post('/tables', [RestaurantTableController::class, 'store'])->name('tables.store');
+        Route::match(['put', 'patch'], '/tables/{table}', [RestaurantTableController::class, 'update'])
+            ->name('tables.update');
+        Route::delete('/tables/{table}', [RestaurantTableController::class, 'destroy'])
+            ->name('tables.destroy');
+    });
+
+    Route::middleware('role:serveur,admin')->group(function (): void {
+        Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::match(['put', 'patch'], '/orders/{order}', [OrderController::class, 'update'])
+            ->name('orders.update');
     });
 
     Route::patch('/menu-items/{menu_item}/availability', [MenuItemController::class, 'updateAvailability'])
