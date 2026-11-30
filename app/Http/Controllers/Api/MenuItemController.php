@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\StoreMenuItemRequest;
+use App\Http\Requests\Api\UpdateAvailabilityRequest;
+use App\Http\Requests\Api\UpdateMenuItemRequest;
+use App\Http\Resources\Api\MenuItemResource;
+use App\Models\MenuItem;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+
+class MenuItemController extends Controller
+{
+    /**
+     * Recherche, filtre, trie et pagine les plats avec leur catégorie chargée.
+     */
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $menuItems = MenuItem::query()->with('category');
+        $search = $request->query('search');
+
+        if (is_string($search) && $search !== '') {
+            $menuItems->where(function (Builder $query) use ($search): void {
+                $query->where('nom', 'like', '%'.$search.'%')
+                    ->orWhere('description', 'like', '%'.$search.'%');
+            });
+        }
+
+        if ($request->filled('category_id')) {
+            $menuItems->where('category_id', $request->integer('category_id'));
+        }
+
+        $availability = $request->query('disponible');
+
+        if (is_string($availability) && in_array(strtolower($availability), ['0', '1', 'true', 'false'], true)) {
+            $menuItems->where('disponible', in_array(strtolower($availability), ['1', 'true'], true));
+        }
+
+        $minimumPrice = $request->query('min_prix');
+
+        if (is_numeric($minimumPrice)) {
+            $menuItems->where('prix', '>=', $minimumPrice);
+        }
+
+        $maximumPrice = $request->query('max_prix');
+
+        if (is_numeric($maximumPrice)) {
+            $menuItems->where('prix', '<=', $maximumPrice);
+        }
+
+        $requestedSort = $request->query('sort');
+        $sort = is_string($requestedSort) && in_array($requestedSort, ['nom', 'prix', 'created_at'], true)
+            ? $requestedSort
+            : 'nom';
+        $requestedDirection = $request->query('direction');
+        $direction = is_string($requestedDirection) && in_array(strtolower($requestedDirection), ['asc', 'desc'], true)
+            ? strtolower($requestedDirection)
+            : 'asc';
+        $perPage = min(max($request->integer('per_page', 20), 1), 100);
+
+        return MenuItemResource::collection(
+            $menuItems->orderBy($sort, $direction)->paginate($perPage)->withQueryString(),
+        );
+    }
+
+    /**
+     * Crée un plat et stocke son image sur le disque public si elle est fournie.
+     */
+    public function store(StoreMenuItemRequest $request): JsonResponse
+    {
+        $attributes = $request->validated();
+        $image = $request->file('image');
+
+        if ($image instanceof UploadedFile) {
+            $attributes['image'] = $this->storeImage($image);
+        }
+
+        $menuItem = MenuItem::query()->create($attributes)->load('category');
+
+        return MenuItemResource::make($menuItem)->response()->setStatusCode(201);
+    }
+
+    /**
+     * Retourne un plat et sa catégorie.
+     */
+    public function show(MenuItem $menuItem): MenuItemResource
+    {
+        return MenuItemResource::make($menuItem->load('category'));
+    }
+
+    /**
+     * Modifie un plat et remplace son image seulement si une nouvelle image est fournie.
+     */
+    public function update(UpdateMenuItemRequest $request, MenuItem $menuItem): MenuItemResource
+    {
+        $attributes = $request->validated();
+        $previousImage = $menuItem->image;
+        $image = $request->file('image');
+        $replacingImage = $image instanceof UploadedFile;
+
+        if ($replacingImage) {
+            $attributes['image'] = $this->storeImage($image);
+        } else {
+            unset($attributes['image']);
+        }
+
+        $menuItem->update($attributes);
+
+        if ($replacingImage) {
+            $this->deleteImage($previousImage);
+        }
+
+        return MenuItemResource::make($menuItem->load('category'));
+    }
+
+    /**
+     * Modifie uniquement la disponibilité d'un plat.
+     */
+    public function updateAvailability(
+        UpdateAvailabilityRequest $request,
+        MenuItem $menuItem,
+    ): MenuItemResource {
+        $menuItem->update($request->validated());
+
+        return MenuItemResource::make($menuItem->load('category'));
+    }
+
+    /**
+     * Refuse la suppression d'un plat lié à une commande et supprime son image sinon.
+     */
+    public function destroy(MenuItem $menuItem): JsonResponse
+    {
+        if ($menuItem->orderItems()->exists()) {
+            return response()->json([
+                'message' => 'Ce plat est lié à une commande. Rendez-le indisponible plutôt que de le supprimer.',
+            ], 409);
+        }
+
+        $image = $menuItem->image;
+        $menuItem->delete();
+        $this->deleteImage($image);
+
+        return response()->json(['message' => 'Plat supprimé.']);
+    }
+
+    /**
+     * Enregistre une image de menu et signale explicitement un échec du disque.
+     */
+    private function storeImage(UploadedFile $image): string
+    {
+        $path = $image->store('menu', 'public');
+
+        if (! is_string($path) || $path === '') {
+            throw new RuntimeException('Impossible d’enregistrer l’image du plat.');
+        }
+
+        return $path;
+    }
+
+    /**
+     * Supprime une image existante et signale explicitement un échec du disque.
+     */
+    private function deleteImage(?string $path): void
+    {
+        if ($path !== null && $path !== '' && ! Storage::disk('public')->delete($path)) {
+            throw new RuntimeException('Impossible de supprimer l’image du plat.');
+        }
+    }
+}
