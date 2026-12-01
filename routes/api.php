@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\MenuItemController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RestaurantTableController;
+use App\Http\Controllers\Api\StatsController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])
@@ -68,4 +69,16 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::patch('/menu-items/{menu_item}/availability', [MenuItemController::class, 'updateAvailability'])
         ->middleware('role:admin,cuisinier')
         ->name('menu-items.availability');
+
+    Route::middleware('role:admin')
+        ->prefix('stats')
+        ->name('stats.')
+        ->group(function (): void {
+            Route::get('/summary', [StatsController::class, 'summary'])->name('summary');
+            Route::get('/sales-by-day', [StatsController::class, 'salesByDay'])->name('sales-by-day');
+            Route::get('/sales-by-hour', [StatsController::class, 'salesByHour'])->name('sales-by-hour');
+            Route::get('/top-items', [StatsController::class, 'topItems'])->name('top-items');
+            Route::get('/kitchen', [StatsController::class, 'kitchen'])->name('kitchen');
+            Route::get('/servers', [StatsController::class, 'servers'])->name('servers');
+        });
 });
