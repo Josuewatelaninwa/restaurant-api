@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\OrderStatus;
+use App\Events\OrderStatusChanged;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\RestaurantTable;
@@ -104,6 +105,8 @@ class PaymentService
                     $table = RestaurantTable::query()->findOrFail($lockedOrder->restaurant_table_id);
                     $this->orderService->releaseTableIfNoActiveOrders($table);
                 }
+
+                OrderStatusChanged::dispatch($lockedOrder, OrderStatus::Servie);
             }
 
             return $payment->load(['order', 'caissier']);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\OrderStatus;
+use App\Events\OrderDeleted;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreOrderRequest;
 use App\Http\Requests\Api\UpdateOrderRequest;
@@ -230,6 +231,8 @@ class OrderController extends Controller
                 $table = RestaurantTable::query()->findOrFail($tableId);
                 $orderService->releaseTableIfNoActiveOrders($table);
             }
+
+            OrderDeleted::dispatch($lockedOrder->id, $tableId, $lockedOrder->statut->value);
         });
 
         return response()->json(['message' => 'Commande supprimée.']);

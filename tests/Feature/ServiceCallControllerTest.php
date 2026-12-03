@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Events\ServiceCallHandled;
 use App\Models\RestaurantTable;
 use App\Models\ServiceCall;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -151,5 +153,29 @@ class ServiceCallControllerTest extends TestCase
 
         $response->assertForbidden();
         $this->assertDatabaseHas('service_calls', ['id' => $serviceCall->id, 'statut' => 'en_attente']);
+    }
+
+    /**
+     * Diffuse « appel.traite » avec le membre du personnel qui a pris l'appel en charge.
+     */
+    public function test_handled_call_is_broadcast_on_the_calls_channel(): void
+    {
+        Event::fake([ServiceCallHandled::class]);
+        $server = User::factory()->create(['role' => 'serveur']);
+        $serviceCall = ServiceCall::factory()->create();
+
+        $response = $this->withToken($this->tokenFor($server))
+            ->patchJson('/api/v1/service-calls/'.$serviceCall->id.'/handle');
+
+        $response->assertOk();
+        Event::assertDispatched(ServiceCallHandled::class, function (ServiceCallHandled $event) use ($serviceCall, $server): bool {
+            $payload = $event->broadcastWith();
+
+            return $event->broadcastAs() === 'appel.traite'
+                && $event->broadcastOn()[0]->name === 'private-appels'
+                && $payload['appel']['id'] === $serviceCall->id
+                && $payload['appel']['statut'] === 'traite'
+                && $payload['appel']['traite_par']['id'] === $server->id;
+        });
     }
 }

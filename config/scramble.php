@@ -22,8 +22,9 @@ return [
      */
     'api_path' => [
         'include' => 'api/v1',
-        // Route technique de vérification des rôles, inutile pour l'application mobile.
-        'exclude' => ['api/v1/admin'],
+        // Route technique de vérification des rôles, et route d'autorisation des canaux
+        // temps réel, décrite dans la section « Temps réel » de la page d'accueil.
+        'exclude' => ['api/v1/admin', 'api/v1/broadcasting'],
     ],
 
     /*
@@ -89,6 +90,24 @@ Chaque table a un QR code qui ouvre une page web publique : le client y consulte
 - Une commande passée par QR code arrive avec le statut `a_valider`, sans serveur. Un serveur la valide avec `PATCH /orders/{order}/status` et `{"statut": "en_attente"}` : elle lui est attribuée et part en cuisine. Il la refuse avec `{"statut": "annulee"}`.
 - Les appels de serveur et les demandes d'addition se consultent avec `GET /service-calls` et se prennent en charge avec `PATCH /service-calls/{service_call}/handle`.
 - L'administrateur télécharge la feuille des QR codes à imprimer avec `GET /tables/qr-codes`.
+
+## Temps réel (Reverb)
+
+L'API diffuse les changements en direct avec Laravel Reverb, qui utilise le protocole Pusher : toute bibliothèque cliente Pusher fonctionne.
+
+1. Connectez-vous au serveur WebSocket Reverb avec la clé publique `REVERB_APP_KEY`, sur l'hôte et le port du serveur Reverb.
+2. Abonnez-vous à un canal privé : la bibliothèque appelle `POST /broadcasting/auth` avec `socket_id` et `channel_name`, et l'en-tête `Authorization: Bearer <token>`.
+
+| Canal | Qui peut l'écouter | Événements |
+|---|---|---|
+| `private-commandes` | tout le personnel actif | `commande.creee`, `commande.statut-modifie`, `commande.modifiee`, `commande.supprimee` |
+| `private-appels` | serveurs, caissiers et administrateurs | `appel.cree`, `appel.traite` |
+
+- `commande.creee`, `commande.statut-modifie` et `commande.modifiee` contiennent la commande complète dans `commande`, au même format que `GET /orders/{order}`. `commande.statut-modifie` ajoute `ancien_statut`.
+- `commande.supprimee` contient `commande_id`, `table_id` et `statut`.
+- `appel.cree` et `appel.traite` contiennent l'appel dans `appel`, au même format que `GET /service-calls`.
+
+Chaque application garde les événements utiles à son rôle : la cuisine suit les statuts `en_attente` et `en_preparation`, les serveurs les commandes `a_valider` et `prete`, la caisse les commandes `servie`.
 
 ## Codes d'erreur
 

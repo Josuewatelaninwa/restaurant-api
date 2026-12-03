@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Events\OrderStatusChanged;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\RestaurantTable;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -644,5 +646,29 @@ class PaymentControllerTest extends TestCase
         foreach ($paymentRoutes as $route) {
             $this->assertSame([], array_intersect(['PUT', 'PATCH', 'DELETE'], $route->methods()));
         }
+    }
+
+    /**
+     * Diffuse le passage de la commande de « servie » à « payée » quand le dernier paiement est enregistré.
+     */
+    public function test_full_payment_broadcasts_the_paid_status(): void
+    {
+        Event::fake([OrderStatusChanged::class]);
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
+
+        $response = $this->withToken($this->tokenFor($cashier))->postJson(
+            '/api/v1/orders/'.$order->id.'/payments',
+            ['mode' => 'carte', 'montant' => '10.00'],
+        );
+
+        $response->assertCreated();
+        Event::assertDispatched(OrderStatusChanged::class, function (OrderStatusChanged $event) use ($order): bool {
+            $payload = $event->broadcastWith();
+
+            return $payload['commande']['id'] === $order->id
+                && $payload['commande']['statut'] === 'payee'
+                && $payload['ancien_statut'] === 'servie';
+        });
     }
 }

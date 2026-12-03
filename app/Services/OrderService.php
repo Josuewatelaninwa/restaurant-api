@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Enums\OrderStatus;
+use App\Events\OrderCreated;
+use App\Events\OrderStatusChanged;
+use App\Events\OrderUpdated;
 use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\RestaurantTable;
@@ -113,6 +116,7 @@ class OrderService
             $lockedOrder->update([
                 'total' => MoneyAmount::fromCents($pricedItems['total_cents']),
             ]);
+            OrderUpdated::dispatch($lockedOrder);
 
             return $lockedOrder->load([
                 'restaurantTable',
@@ -181,6 +185,8 @@ class OrderService
                 $this->releaseTableIfNoActiveOrders($table);
             }
 
+            OrderStatusChanged::dispatch($lockedOrder, $currentStatus);
+
             return $lockedOrder->load([
                 'restaurantTable',
                 'user',
@@ -232,6 +238,8 @@ class OrderService
         if ($table !== null) {
             $table->update(['statut' => 'occupee']);
         }
+
+        OrderCreated::dispatch($order);
 
         return $order->load([
             'restaurantTable',

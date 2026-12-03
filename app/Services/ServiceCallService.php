@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Events\ServiceCallHandled;
+use App\Events\ServiceCallRequested;
 use App\Models\RestaurantTable;
 use App\Models\ServiceCall;
 use App\Models\User;
@@ -11,6 +13,8 @@ class ServiceCallService
 {
     /**
      * Enregistre l'appel d'une table, sans créer de doublon tant qu'un appel du même type attend.
+     *
+     * Seul un nouvel appel est diffusé en temps réel : un doublon ne prévient pas le personnel une seconde fois.
      */
     public function request(RestaurantTable $table, string $type): ServiceCall
     {
@@ -24,10 +28,17 @@ class ServiceCallService
                 ->where('statut', 'en_attente')
                 ->first();
 
-            return $pendingCall ?? $lockedTable->serviceCalls()->create([
+            if ($pendingCall !== null) {
+                return $pendingCall;
+            }
+
+            $serviceCall = $lockedTable->serviceCalls()->create([
                 'type' => $type,
                 'statut' => 'en_attente',
             ]);
+            ServiceCallRequested::dispatch($serviceCall);
+
+            return $serviceCall;
         });
     }
 
@@ -51,6 +62,7 @@ class ServiceCallService
                 'traite_par_id' => $staffMember->id,
                 'traite_at' => now(),
             ]);
+            ServiceCallHandled::dispatch($lockedCall);
 
             return $lockedCall->load(['restaurantTable', 'traitePar']);
         });
