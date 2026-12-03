@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PdfController;
 use App\Http\Controllers\Api\RestaurantTableController;
 use App\Http\Controllers\Api\StatsController;
+use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])
@@ -16,7 +17,11 @@ Route::post('/login', [AuthController::class, 'login'])
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::post('/logout-all', [AuthController::class, 'logoutAll'])->name('logout-all');
     Route::get('/me', [AuthController::class, 'me'])->name('me');
+    Route::put('/me/password', [AuthController::class, 'updatePassword'])
+        ->middleware('throttle:5,1')
+        ->name('me.password');
 
     Route::get('/admin/ping', fn () => response()->json(['message' => 'pong']))
         ->middleware('role:admin')
@@ -68,6 +73,13 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->name('tables.update');
         Route::delete('/tables/{table}', [RestaurantTableController::class, 'destroy'])
             ->name('tables.destroy');
+
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::get('/users/{user}', [UserController::class, 'show'])->name('users.show');
+        Route::match(['put', 'patch'], '/users/{user}', [UserController::class, 'update'])
+            ->name('users.update');
+        Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
     });
 
     Route::middleware('role:serveur,admin')->group(function (): void {
