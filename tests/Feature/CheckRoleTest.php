@@ -18,7 +18,7 @@ class CheckRoleTest extends TestCase
         $user = User::factory()->create(['role' => 'serveur']);
         $token = $user->createToken('mobile')->plainTextToken;
 
-        $response = $this->withToken($token)->get('/api/admin/ping');
+        $response = $this->withToken($token)->get('/api/v1/admin/ping');
 
         $response->assertForbidden()->assertJsonPath('message', 'Accès interdit.');
     }
@@ -31,7 +31,7 @@ class CheckRoleTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
         $token = $user->createToken('mobile')->plainTextToken;
 
-        $response = $this->withToken($token)->get('/api/admin/ping');
+        $response = $this->withToken($token)->get('/api/v1/admin/ping');
 
         $response->assertOk()->assertJsonPath('message', 'pong');
     }
@@ -45,7 +45,7 @@ class CheckRoleTest extends TestCase
         $token = $user->createToken('mobile')->plainTextToken;
         $user->update(['actif' => false]);
 
-        $response = $this->withToken($token)->get('/api/admin/ping');
+        $response = $this->withToken($token)->get('/api/v1/admin/ping');
 
         $response->assertForbidden()->assertJsonPath('message', 'Accès interdit.');
     }

@@ -7,10 +7,12 @@ use App\Http\Requests\Api\StoreRestaurantTableRequest;
 use App\Http\Requests\Api\UpdateRestaurantTableRequest;
 use App\Http\Resources\Api\RestaurantTableResource;
 use App\Models\RestaurantTable;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 
+#[Group('Tables', 'Tables du restaurant et leur statut.', weight: 5)]
 class RestaurantTableController extends Controller
 {
     /**

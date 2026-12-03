@@ -2,11 +2,15 @@
 
 namespace App\Http\Resources\Api;
 
+use App\Models\Order;
 use App\Models\Payment;
 use App\Services\MoneyAmount;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * @mixin Order
+ */
 class OrderResource extends JsonResource
 {
     /**

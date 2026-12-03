@@ -50,7 +50,7 @@ class MenuItemControllerTest extends TestCase
      */
     public function test_menu_item_index_returns_401_without_a_token(): void
     {
-        $this->get('/api/menu-items')->assertUnauthorized();
+        $this->get('/api/v1/menu-items')->assertUnauthorized();
     }
 
     /**
@@ -63,7 +63,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => $role]);
 
         $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->getJson('/api/menu-items')
+            ->getJson('/api/v1/menu-items')
             ->assertOk();
     }
 
@@ -76,7 +76,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->getJson('/api/menu-items/'.$menuItem->id);
+            ->getJson('/api/v1/menu-items/'.$menuItem->id);
 
         $response->assertOk()
             ->assertJsonPath('data.id', $menuItem->id)
@@ -95,7 +95,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->post('/api/menu-items', [
+            ->post('/api/v1/menu-items', [
                 'category_id' => $category->id,
                 'nom' => 'Pizza du jour',
                 'description' => 'Pizza aux légumes frais.',
@@ -129,7 +129,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'serveur']);
 
         $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->postJson('/api/menu-items', [
+            ->postJson('/api/v1/menu-items', [
                 'category_id' => $category->id,
                 'nom' => 'Pizza du jour',
                 'prix' => 12.50,
@@ -146,7 +146,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->postJson('/api/menu-items', [
+            ->postJson('/api/v1/menu-items', [
                 'category_id' => $category->id,
                 'nom' => 'Pizza du jour',
                 'prix' => -1,
@@ -167,7 +167,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->post('/api/menu-items', [
+            ->post('/api/v1/menu-items', [
                 'category_id' => $category->id,
                 'nom' => 'Pizza du jour',
                 'prix' => 12.50,
@@ -190,7 +190,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->patch('/api/menu-items/'.$menuItem->id, [
+            ->patch('/api/v1/menu-items/'.$menuItem->id, [
                 'nom' => 'Nom mis à jour',
                 'image' => $this->validPngUpload('nouvelle.png'),
             ]);
@@ -244,13 +244,13 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('mobile')->plainTextToken;
 
-        $searchResponse = $this->withToken($token)->getJson('/api/menu-items?search=pizza');
+        $searchResponse = $this->withToken($token)->getJson('/api/v1/menu-items?search=pizza');
         $categoryResponse = $this->withToken($token)
-            ->getJson('/api/menu-items?category_id='.$selectedCategory->id);
-        $availabilityResponse = $this->withToken($token)->getJson('/api/menu-items?disponible=false');
-        $priceResponse = $this->withToken($token)->getJson('/api/menu-items?min_prix=14&max_prix=18');
+            ->getJson('/api/v1/menu-items?category_id='.$selectedCategory->id);
+        $availabilityResponse = $this->withToken($token)->getJson('/api/v1/menu-items?disponible=false');
+        $priceResponse = $this->withToken($token)->getJson('/api/v1/menu-items?min_prix=14&max_prix=18');
         $combinedResponse = $this->withToken($token)->getJson(
-            '/api/menu-items?search=pizza&category_id='.$selectedCategory->id.'&disponible=true&min_prix=10&max_prix=15',
+            '/api/v1/menu-items?search=pizza&category_id='.$selectedCategory->id.'&disponible=true&min_prix=10&max_prix=15',
         );
 
         $searchResponse->assertOk()->assertJsonCount(3, 'data');
@@ -287,10 +287,10 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('mobile')->plainTextToken;
 
-        $defaultSort = $this->withToken($token)->getJson('/api/menu-items');
-        $priceSort = $this->withToken($token)->getJson('/api/menu-items?sort=prix&direction=desc');
-        $createdAtSort = $this->withToken($token)->getJson('/api/menu-items?sort=created_at&direction=asc');
-        $invalidSort = $this->withToken($token)->getJson('/api/menu-items?sort=password');
+        $defaultSort = $this->withToken($token)->getJson('/api/v1/menu-items');
+        $priceSort = $this->withToken($token)->getJson('/api/v1/menu-items?sort=prix&direction=desc');
+        $createdAtSort = $this->withToken($token)->getJson('/api/v1/menu-items?sort=created_at&direction=asc');
+        $invalidSort = $this->withToken($token)->getJson('/api/v1/menu-items?sort=password');
 
         $defaultSort->assertOk()
             ->assertJsonPath('data.0.id', $alpha->id)
@@ -318,9 +318,9 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('mobile')->plainTextToken;
 
-        $cappedResponse = $this->withToken($token)->getJson('/api/menu-items?per_page=500');
+        $cappedResponse = $this->withToken($token)->getJson('/api/v1/menu-items?per_page=500');
         $secondPageResponse = $this->withToken($token)
-            ->getJson('/api/menu-items?per_page=10&page=2');
+            ->getJson('/api/v1/menu-items?per_page=10&page=2');
 
         $cappedResponse->assertOk()
             ->assertJsonCount(100, 'data')
@@ -344,7 +344,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->deleteJson('/api/menu-items/'.$menuItem->id);
+            ->deleteJson('/api/v1/menu-items/'.$menuItem->id);
 
         $response->assertConflict()
             ->assertJsonPath(
@@ -366,7 +366,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->deleteJson('/api/menu-items/'.$menuItem->id);
+            ->deleteJson('/api/v1/menu-items/'.$menuItem->id);
 
         $response->assertOk()->assertJsonPath('message', 'Plat supprimé.');
         $this->assertDatabaseMissing('menu_items', ['id' => $menuItem->id]);
@@ -383,7 +383,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => $role]);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->patchJson('/api/menu-items/'.$menuItem->id.'/availability', ['disponible' => false]);
+            ->patchJson('/api/v1/menu-items/'.$menuItem->id.'/availability', ['disponible' => false]);
 
         $response->assertOk()->assertJsonPath('data.disponible', false);
         $this->assertDatabaseHas('menu_items', ['id' => $menuItem->id, 'disponible' => false]);
@@ -398,7 +398,7 @@ class MenuItemControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'serveur']);
 
         $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->patchJson('/api/menu-items/'.$menuItem->id.'/availability', ['disponible' => false])
+            ->patchJson('/api/v1/menu-items/'.$menuItem->id.'/availability', ['disponible' => false])
             ->assertForbidden();
 
         $this->assertDatabaseHas('menu_items', ['id' => $menuItem->id, 'disponible' => true]);

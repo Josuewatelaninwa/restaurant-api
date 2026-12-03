@@ -57,7 +57,7 @@ class StatsControllerTest extends TestCase
      */
     public function test_stats_return_401_without_a_token(): void
     {
-        $response = $this->getJson('/api/stats/summary');
+        $response = $this->getJson('/api/v1/stats/summary');
 
         $response->assertUnauthorized()
             ->assertJsonPath('message', 'Unauthenticated.');
@@ -71,7 +71,7 @@ class StatsControllerTest extends TestCase
     {
         $user = User::factory()->create(['role' => $role]);
 
-        $response = $this->withToken($this->tokenFor($user))->getJson('/api/stats/summary');
+        $response = $this->withToken($this->tokenFor($user))->getJson('/api/v1/stats/summary');
 
         $response->assertForbidden()
             ->assertJsonPath('message', 'Accès interdit.');
@@ -86,7 +86,7 @@ class StatsControllerTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-04-10 23:30:00', 'Europe/Paris'));
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/stats/summary');
+        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/v1/stats/summary');
 
         $response->assertOk()
             ->assertJsonPath('data.date_from', '2026-04-10')
@@ -102,7 +102,7 @@ class StatsControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=2026-04-11&date_to=2026-04-10',
+            '/api/v1/stats/summary?date_from=2026-04-11&date_to=2026-04-10',
         );
 
         $response->assertUnprocessable()
@@ -120,7 +120,7 @@ class StatsControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=2026-01-01&date_to=2027-01-02',
+            '/api/v1/stats/summary?date_from=2026-01-01&date_to=2027-01-02',
         );
 
         $response->assertUnprocessable()
@@ -135,7 +135,7 @@ class StatsControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=10-04-2026',
+            '/api/v1/stats/summary?date_from=10-04-2026',
         );
 
         $response->assertUnprocessable()
@@ -154,7 +154,7 @@ class StatsControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/top-items?limit='.$limit,
+            '/api/v1/stats/top-items?limit='.$limit,
         );
 
         $response->assertUnprocessable();
@@ -215,7 +215,7 @@ class StatsControllerTest extends TestCase
         RestaurantTable::factory()->create(['statut' => 'libre']);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $response->assertOk()
@@ -248,7 +248,7 @@ class StatsControllerTest extends TestCase
         $this->createPaidOrders('2026-04-10', 3, '50.00');
 
         $positiveResponse = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $positiveResponse->assertOk()
@@ -267,7 +267,7 @@ class StatsControllerTest extends TestCase
         $this->createPaidOrders('2026-04-10', 1, '50.00');
 
         $negativeResponse = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $negativeResponse->assertOk()
@@ -285,7 +285,7 @@ class StatsControllerTest extends TestCase
         $this->createPaidOrders('2026-04-10', 1, '10.00');
 
         $nullResponse = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $nullResponse->assertOk()
@@ -310,7 +310,7 @@ class StatsControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/sales-by-day?date_from=2026-06-15&date_to=2026-06-17',
+            '/api/v1/stats/sales-by-day?date_from=2026-06-15&date_to=2026-06-17',
         );
 
         $response->assertOk()
@@ -341,7 +341,7 @@ class StatsControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/sales-by-hour?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/sales-by-hour?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $response->assertOk()
@@ -385,7 +385,7 @@ class StatsControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/top-items?date_from=2026-04-10&date_to=2026-04-10&limit=1',
+            '/api/v1/stats/top-items?date_from=2026-04-10&date_to=2026-04-10&limit=1',
         );
 
         $response->assertOk()
@@ -416,7 +416,7 @@ class StatsControllerTest extends TestCase
         }
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/top-items?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/top-items?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $response->assertOk()
@@ -450,7 +450,7 @@ class StatsControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/kitchen?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/kitchen?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $response->assertOk()
@@ -469,7 +469,7 @@ class StatsControllerTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/stats/kitchen');
+        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/v1/stats/kitchen');
 
         $response->assertOk()
             ->assertJsonPath('data.temps_moyen_attente_minutes', null)
@@ -519,7 +519,7 @@ class StatsControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/servers?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/servers?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $response->assertOk()
@@ -561,7 +561,7 @@ class StatsControllerTest extends TestCase
         }
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
+            '/api/v1/stats/summary?date_from=2026-04-10&date_to=2026-04-10',
         );
 
         $response->assertOk()

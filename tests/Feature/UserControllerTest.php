@@ -52,7 +52,7 @@ class UserControllerTest extends TestCase
      */
     public function test_user_index_returns_json_401_without_a_token(): void
     {
-        $this->get('/api/users')->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
+        $this->get('/api/v1/users')->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
     }
 
     /**
@@ -64,11 +64,11 @@ class UserControllerTest extends TestCase
         $user = User::factory()->create(['role' => $role]);
         $token = $this->tokenFor($user);
 
-        $this->withToken($token)->getJson('/api/users')->assertForbidden();
-        $this->withToken($token)->getJson("/api/users/{$user->id}")->assertForbidden();
-        $this->withToken($token)->postJson('/api/users', [])->assertForbidden();
-        $this->withToken($token)->patchJson("/api/users/{$user->id}", ['role' => 'admin'])->assertForbidden();
-        $this->withToken($token)->deleteJson("/api/users/{$user->id}")->assertForbidden();
+        $this->withToken($token)->getJson('/api/v1/users')->assertForbidden();
+        $this->withToken($token)->getJson("/api/v1/users/{$user->id}")->assertForbidden();
+        $this->withToken($token)->postJson('/api/v1/users', [])->assertForbidden();
+        $this->withToken($token)->patchJson("/api/v1/users/{$user->id}", ['role' => 'admin'])->assertForbidden();
+        $this->withToken($token)->deleteJson("/api/v1/users/{$user->id}")->assertForbidden();
 
         $this->assertSame($role, $user->refresh()->role);
     }
@@ -84,13 +84,13 @@ class UserControllerTest extends TestCase
         User::factory()->create(['name' => 'Chloé Salle', 'role' => 'serveur']);
         $token = $this->tokenFor($administrator);
 
-        $this->withToken($token)->getJson('/api/users?per_page=2')
+        $this->withToken($token)->getJson('/api/v1/users?per_page=2')
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('meta.total', 4)
             ->assertJsonMissingPath('data.0.password');
 
-        $this->withToken($token)->getJson('/api/users?search=cuisine&role=cuisinier&actif=1')
+        $this->withToken($token)->getJson('/api/v1/users?search=cuisine&role=cuisinier&actif=1')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $activeCook->id);
@@ -103,7 +103,7 @@ class UserControllerTest extends TestCase
     {
         $administrator = $this->createAdministrator();
 
-        $response = $this->withToken($this->tokenFor($administrator))->postJson('/api/users', [
+        $response = $this->withToken($this->tokenFor($administrator))->postJson('/api/v1/users', [
             'name' => 'Nouveau Caissier',
             'email' => 'caisse2@resto.test',
             'password' => 'motdepasse123',
@@ -128,7 +128,7 @@ class UserControllerTest extends TestCase
     {
         $administrator = $this->createAdministrator();
 
-        $response = $this->withToken($this->tokenFor($administrator))->postJson('/api/users', [
+        $response = $this->withToken($this->tokenFor($administrator))->postJson('/api/v1/users', [
             'name' => 'Doublon',
             'email' => $administrator->email,
             'password' => 'court',
@@ -150,7 +150,7 @@ class UserControllerTest extends TestCase
         $administrator = $this->createAdministrator();
         $server = User::factory()->create();
 
-        $this->withToken($this->tokenFor($administrator))->getJson("/api/users/{$server->id}")
+        $this->withToken($this->tokenFor($administrator))->getJson("/api/v1/users/{$server->id}")
             ->assertOk()
             ->assertJsonPath('data.id', $server->id)
             ->assertJsonPath('data.role', 'serveur');
@@ -165,7 +165,7 @@ class UserControllerTest extends TestCase
         $server = User::factory()->create();
         $server->createToken('mobile');
 
-        $this->withToken($this->tokenFor($administrator))->patchJson("/api/users/{$server->id}", [
+        $this->withToken($this->tokenFor($administrator))->patchJson("/api/v1/users/{$server->id}", [
             'name' => 'Nom Corrigé',
             'email' => $server->email,
         ])->assertOk()->assertJsonPath('data.name', 'Nom Corrigé');
@@ -182,7 +182,7 @@ class UserControllerTest extends TestCase
         $server = User::factory()->create();
         $serverToken = $this->tokenFor($server);
 
-        $this->withToken($this->tokenFor($administrator))->patchJson("/api/users/{$server->id}", [
+        $this->withToken($this->tokenFor($administrator))->patchJson("/api/v1/users/{$server->id}", [
             'actif' => false,
         ])->assertOk()->assertJsonPath('data.actif', false);
 
@@ -190,7 +190,7 @@ class UserControllerTest extends TestCase
 
         Auth::forgetGuards();
 
-        $this->withToken($serverToken)->getJson('/api/me')->assertUnauthorized();
+        $this->withToken($serverToken)->getJson('/api/v1/me')->assertUnauthorized();
     }
 
     /**
@@ -202,7 +202,7 @@ class UserControllerTest extends TestCase
         $server = User::factory()->create();
         $server->createToken('mobile');
 
-        $this->withToken($this->tokenFor($administrator))->patchJson("/api/users/{$server->id}", [
+        $this->withToken($this->tokenFor($administrator))->patchJson("/api/v1/users/{$server->id}", [
             'role' => 'caissier',
         ])->assertOk()->assertJsonPath('data.role', 'caissier');
 
@@ -218,7 +218,7 @@ class UserControllerTest extends TestCase
         $server = User::factory()->create();
         $server->createToken('mobile');
 
-        $this->withToken($this->tokenFor($administrator))->patchJson("/api/users/{$server->id}", [
+        $this->withToken($this->tokenFor($administrator))->patchJson("/api/v1/users/{$server->id}", [
             'password' => 'nouveau-secret',
             'password_confirmation' => 'nouveau-secret',
         ])->assertOk();
@@ -236,10 +236,10 @@ class UserControllerTest extends TestCase
         User::factory()->create(['role' => 'admin']);
         $token = $this->tokenFor($administrator);
 
-        $this->withToken($token)->patchJson("/api/users/{$administrator->id}", ['role' => 'serveur'])
+        $this->withToken($token)->patchJson("/api/v1/users/{$administrator->id}", ['role' => 'serveur'])
             ->assertForbidden()
             ->assertJsonPath('message', 'Vous ne pouvez pas modifier votre propre rôle.');
-        $this->withToken($token)->patchJson("/api/users/{$administrator->id}", ['actif' => false])
+        $this->withToken($token)->patchJson("/api/v1/users/{$administrator->id}", ['actif' => false])
             ->assertForbidden()
             ->assertJsonPath('message', 'Vous ne pouvez pas désactiver votre propre compte.');
 
@@ -257,7 +257,7 @@ class UserControllerTest extends TestCase
         $administrator->createToken('autre-appareil');
         $token = $this->tokenFor($administrator);
 
-        $this->withToken($token)->patchJson("/api/users/{$administrator->id}", [
+        $this->withToken($token)->patchJson("/api/v1/users/{$administrator->id}", [
             'password' => 'nouveau-secret',
             'password_confirmation' => 'nouveau-secret',
         ])->assertOk();
@@ -304,7 +304,7 @@ class UserControllerTest extends TestCase
         $otherAdministrator = User::factory()->create(['role' => 'admin']);
 
         $this->withToken($this->tokenFor($administrator))
-            ->patchJson("/api/users/{$otherAdministrator->id}", ['role' => 'serveur'])
+            ->patchJson("/api/v1/users/{$otherAdministrator->id}", ['role' => 'serveur'])
             ->assertOk()
             ->assertJsonPath('data.role', 'serveur');
     }
@@ -318,7 +318,7 @@ class UserControllerTest extends TestCase
         $cook = User::factory()->create(['role' => 'cuisinier']);
         $cook->createToken('mobile');
 
-        $this->withToken($this->tokenFor($administrator))->deleteJson("/api/users/{$cook->id}")
+        $this->withToken($this->tokenFor($administrator))->deleteJson("/api/v1/users/{$cook->id}")
             ->assertOk()
             ->assertJsonPath('message', 'Utilisateur supprimé.');
 
@@ -337,7 +337,7 @@ class UserControllerTest extends TestCase
         $token = $this->tokenFor($administrator);
 
         foreach ([$order->user_id, $payment->caissier_id] as $linkedUserId) {
-            $this->withToken($token)->deleteJson("/api/users/{$linkedUserId}")
+            $this->withToken($token)->deleteJson("/api/v1/users/{$linkedUserId}")
                 ->assertConflict()
                 ->assertJsonPath(
                     'message',
@@ -355,7 +355,7 @@ class UserControllerTest extends TestCase
     {
         $administrator = $this->createAdministrator();
 
-        $this->withToken($this->tokenFor($administrator))->deleteJson("/api/users/{$administrator->id}")
+        $this->withToken($this->tokenFor($administrator))->deleteJson("/api/v1/users/{$administrator->id}")
             ->assertForbidden()
             ->assertJsonPath('message', 'Vous ne pouvez pas supprimer votre propre compte.');
 

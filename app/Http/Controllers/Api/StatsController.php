@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StatsRequest;
 use App\Services\StatsService;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 
+#[Group('Statistiques', 'Tableau de bord de l’administrateur.', weight: 9)]
 class StatsController extends Controller
 {
     /**

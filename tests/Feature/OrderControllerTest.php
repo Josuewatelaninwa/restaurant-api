@@ -67,7 +67,7 @@ class OrderControllerTest extends TestCase
      */
     public function test_order_index_returns_json_401_without_a_token(): void
     {
-        $response = $this->get('/api/orders');
+        $response = $this->get('/api/v1/orders');
 
         $response->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
     }
@@ -81,7 +81,7 @@ class OrderControllerTest extends TestCase
         $user = User::factory()->create(['role' => $role]);
         Order::factory()->for($user)->create();
 
-        $response = $this->withToken($this->tokenFor($user))->getJson('/api/orders');
+        $response = $this->withToken($this->tokenFor($user))->getJson('/api/v1/orders');
 
         $response->assertOk()->assertJsonCount(1, 'data');
     }
@@ -98,7 +98,7 @@ class OrderControllerTest extends TestCase
             'disponible' => true,
         ]);
 
-        $response = $this->withToken($this->tokenFor($server))->postJson('/api/orders', [
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
             'type' => 'sur_place',
             'restaurant_table_id' => $table->id,
             'items' => [[
@@ -140,7 +140,7 @@ class OrderControllerTest extends TestCase
         $server = User::factory()->create(['role' => 'serveur']);
         $menuItem = MenuItem::factory()->create(['prix' => '8.50']);
 
-        $response = $this->withToken($this->tokenFor($server))->postJson('/api/orders', [
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
             'type' => 'emporter',
             'nom_client' => 'Camille Martin',
             'items' => [[
@@ -172,7 +172,7 @@ class OrderControllerTest extends TestCase
             'disponible' => false,
         ]);
 
-        $response = $this->withToken($this->tokenFor($server))->postJson('/api/orders', [
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
             'type' => 'emporter',
             'nom_client' => 'Client',
             'items' => [['menu_item_id' => $menuItem->id, 'quantite' => 1]],
@@ -193,7 +193,7 @@ class OrderControllerTest extends TestCase
         $server = User::factory()->create(['role' => 'serveur']);
         $menuItem = MenuItem::factory()->create(['prix' => '99999999.99']);
 
-        $response = $this->withToken($this->tokenFor($server))->postJson('/api/orders', [
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
             'type' => 'emporter',
             'nom_client' => 'Client',
             'items' => [['menu_item_id' => $menuItem->id, 'quantite' => 2]],
@@ -211,7 +211,7 @@ class OrderControllerTest extends TestCase
     {
         $server = User::factory()->create(['role' => 'serveur']);
 
-        $response = $this->withToken($this->tokenFor($server))->postJson('/api/orders', [
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
             'type' => 'sur_place',
             'items' => [],
         ]);
@@ -232,7 +232,7 @@ class OrderControllerTest extends TestCase
         $server = User::factory()->create(['role' => 'serveur']);
         $menuItem = MenuItem::factory()->create();
 
-        $response = $this->withToken($this->tokenFor($server))->postJson('/api/orders', [
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
             'type' => 'emporter',
             'nom_client' => 'Client',
             'items' => [
@@ -259,7 +259,7 @@ class OrderControllerTest extends TestCase
     {
         $cook = User::factory()->create(['role' => 'cuisinier']);
 
-        $response = $this->withToken($this->tokenFor($cook))->postJson('/api/orders', []);
+        $response = $this->withToken($this->tokenFor($cook))->postJson('/api/v1/orders', []);
 
         $response->assertForbidden()->assertJsonPath('message', 'Accès interdit.');
         $this->assertDatabaseCount('orders', 0);
@@ -276,9 +276,9 @@ class OrderControllerTest extends TestCase
         $otherOrder = Order::factory()->for($otherServer)->create();
         $token = $this->tokenFor($server);
 
-        $indexResponse = $this->withToken($token)->getJson('/api/orders');
-        $searchResponse = $this->withToken($token)->getJson('/api/orders?search='.$otherOrder->id);
-        $showResponse = $this->withToken($token)->getJson('/api/orders/'.$otherOrder->id);
+        $indexResponse = $this->withToken($token)->getJson('/api/v1/orders');
+        $searchResponse = $this->withToken($token)->getJson('/api/v1/orders?search='.$otherOrder->id);
+        $showResponse = $this->withToken($token)->getJson('/api/v1/orders/'.$otherOrder->id);
 
         $indexResponse->assertOk()
             ->assertJsonCount(1, 'data')
@@ -305,7 +305,7 @@ class OrderControllerTest extends TestCase
         $order = Order::factory()->for($owner)->create(['statut' => $currentStatus]);
 
         $response = $this->withToken($this->tokenFor($actor))->patchJson(
-            '/api/orders/'.$order->id.'/status',
+            '/api/v1/orders/'.$order->id.'/status',
             ['statut' => $nextStatus],
         );
 
@@ -329,7 +329,7 @@ class OrderControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => OrderStatus::EnAttente]);
 
         $response = $this->withToken($this->tokenFor($admin))->patchJson(
-            '/api/orders/'.$order->id.'/status',
+            '/api/v1/orders/'.$order->id.'/status',
             ['statut' => 'servie'],
         );
 
@@ -347,7 +347,7 @@ class OrderControllerTest extends TestCase
         $order = Order::factory()->for($server)->create(['statut' => 'en_attente']);
 
         $response = $this->withToken($this->tokenFor($server))->patchJson(
-            '/api/orders/'.$order->id.'/status',
+            '/api/v1/orders/'.$order->id.'/status',
             ['statut' => 'en_preparation'],
         );
 
@@ -365,7 +365,7 @@ class OrderControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'en_attente']);
 
         $response = $this->withToken($this->tokenFor($admin))->patchJson(
-            '/api/orders/'.$order->id.'/status',
+            '/api/v1/orders/'.$order->id.'/status',
             ['statut' => 'payee'],
         );
 
@@ -384,7 +384,7 @@ class OrderControllerTest extends TestCase
         $order = Order::factory()->for($otherServer)->create(['statut' => 'en_attente']);
 
         $response = $this->withToken($this->tokenFor($server))->patchJson(
-            '/api/orders/'.$order->id.'/status',
+            '/api/v1/orders/'.$order->id.'/status',
             ['statut' => 'annulee'],
         );
 
@@ -407,7 +407,7 @@ class OrderControllerTest extends TestCase
             'prix_unitaire' => '4.00',
         ]);
 
-        $response = $this->withToken($this->tokenFor($server))->putJson('/api/orders/'.$order->id, [
+        $response = $this->withToken($this->tokenFor($server))->putJson('/api/v1/orders/'.$order->id, [
             'items' => [[
                 'menu_item_id' => $newMenuItem->id,
                 'quantite' => 2,
@@ -440,7 +440,7 @@ class OrderControllerTest extends TestCase
         $order = Order::factory()->for($server)->create(['statut' => 'en_preparation']);
         OrderItem::factory()->for($order, 'order')->for($menuItem, 'menuItem')->create();
 
-        $response = $this->withToken($this->tokenFor($server))->putJson('/api/orders/'.$order->id, [
+        $response = $this->withToken($this->tokenFor($server))->putJson('/api/v1/orders/'.$order->id, [
             'items' => [['menu_item_id' => $menuItem->id, 'quantite' => 2]],
         ]);
 
@@ -467,14 +467,14 @@ class OrderControllerTest extends TestCase
         $token = $this->tokenFor($admin);
 
         $firstResponse = $this->withToken($token)->patchJson(
-            '/api/orders/'.$firstOrder->id.'/status',
+            '/api/v1/orders/'.$firstOrder->id.'/status',
             ['statut' => 'annulee'],
         );
         $firstResponse->assertOk();
         $this->assertDatabaseHas('restaurant_tables', ['id' => $table->id, 'statut' => 'occupee']);
 
         $secondResponse = $this->withToken($token)->patchJson(
-            '/api/orders/'.$secondOrder->id.'/status',
+            '/api/v1/orders/'.$secondOrder->id.'/status',
             ['statut' => 'annulee'],
         );
         $secondResponse->assertOk();
@@ -518,18 +518,18 @@ class OrderControllerTest extends TestCase
         $token = $this->tokenFor($admin);
 
         $multiStatusResponse = $this->withToken($token)->getJson(
-            '/api/orders?statut=en_attente,en_preparation',
+            '/api/v1/orders?statut=en_attente,en_preparation',
         );
-        $typeResponse = $this->withToken($token)->getJson('/api/orders?type=sur_place');
-        $tableResponse = $this->withToken($token)->getJson('/api/orders?restaurant_table_id='.$table->id);
-        $serverResponse = $this->withToken($token)->getJson('/api/orders?user_id='.$server->id);
-        $nameSearchResponse = $this->withToken($token)->getJson('/api/orders?search=Alice');
-        $numberSearchResponse = $this->withToken($token)->getJson('/api/orders?search='.$alice->id);
-        $dateResponse = $this->withToken($token)->getJson('/api/orders?date=2025-03-11');
+        $typeResponse = $this->withToken($token)->getJson('/api/v1/orders?type=sur_place');
+        $tableResponse = $this->withToken($token)->getJson('/api/v1/orders?restaurant_table_id='.$table->id);
+        $serverResponse = $this->withToken($token)->getJson('/api/v1/orders?user_id='.$server->id);
+        $nameSearchResponse = $this->withToken($token)->getJson('/api/v1/orders?search=Alice');
+        $numberSearchResponse = $this->withToken($token)->getJson('/api/v1/orders?search='.$alice->id);
+        $dateResponse = $this->withToken($token)->getJson('/api/v1/orders?date=2025-03-11');
         $rangeResponse = $this->withToken($token)->getJson(
-            '/api/orders?date_from=2025-03-10&date_to=2025-03-11',
+            '/api/v1/orders?date_from=2025-03-10&date_to=2025-03-11',
         );
-        $sortResponse = $this->withToken($token)->getJson('/api/orders?sort=total&direction=asc');
+        $sortResponse = $this->withToken($token)->getJson('/api/v1/orders?sort=total&direction=asc');
 
         $multiStatusResponse->assertOk()->assertJsonCount(2, 'data');
         $typeResponse->assertOk()->assertJsonCount(2, 'data');
@@ -549,7 +549,7 @@ class OrderControllerTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/orders?sort=nom_client');
+        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/v1/orders?sort=nom_client');
 
         $response->assertUnprocessable()
             ->assertJsonPath('errors.sort.0', 'Le tri demandé est invalide.');
@@ -575,7 +575,7 @@ class OrderControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($cook))->getJson(
-            '/api/orders?statut=en_attente,en_preparation',
+            '/api/v1/orders?statut=en_attente,en_preparation',
         );
 
         $response->assertOk()
@@ -584,7 +584,7 @@ class OrderControllerTest extends TestCase
             ->assertJsonPath('data.1.id', $newest->id);
 
         $mixedStatusesResponse = $this->withToken($this->tokenFor($cook))->getJson(
-            '/api/orders?statut=en_preparation,prete',
+            '/api/v1/orders?statut=en_preparation,prete',
         );
 
         $mixedStatusesResponse->assertOk()
@@ -600,8 +600,8 @@ class OrderControllerTest extends TestCase
         Order::factory()->count(105)->for($admin)->create();
         $token = $this->tokenFor($admin);
 
-        $firstPage = $this->withToken($token)->getJson('/api/orders?per_page=500');
-        $secondPage = $this->withToken($token)->getJson('/api/orders?per_page=5&page=2');
+        $firstPage = $this->withToken($token)->getJson('/api/v1/orders?per_page=500');
+        $secondPage = $this->withToken($token)->getJson('/api/v1/orders?per_page=5&page=2');
 
         $firstPage->assertOk()
             ->assertJsonCount(100, 'data')
@@ -621,7 +621,7 @@ class OrderControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $order = Order::factory()->create(['statut' => 'annulee']);
 
-        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/orders/'.$order->id);
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/orders/'.$order->id);
 
         $response->assertOk()->assertJsonPath('message', 'Commande supprimée.');
         $this->assertDatabaseMissing('orders', ['id' => $order->id]);
@@ -635,7 +635,7 @@ class OrderControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $order = Order::factory()->create(['statut' => 'en_preparation']);
 
-        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/orders/'.$order->id);
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/orders/'.$order->id);
 
         $response->assertStatus(409)
             ->assertJsonPath('message', 'Seules les commandes en attente ou annulées sans paiement peuvent être supprimées.');
@@ -651,7 +651,7 @@ class OrderControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'annulee']);
         Payment::factory()->for($order)->create();
 
-        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/orders/'.$order->id);
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/orders/'.$order->id);
 
         $response->assertStatus(409);
         $this->assertModelExists($order);
@@ -665,7 +665,7 @@ class OrderControllerTest extends TestCase
         $server = User::factory()->create(['role' => 'serveur']);
         $order = Order::factory()->for($server)->create(['statut' => 'annulee']);
 
-        $response = $this->withToken($this->tokenFor($server))->deleteJson('/api/orders/'.$order->id);
+        $response = $this->withToken($this->tokenFor($server))->deleteJson('/api/v1/orders/'.$order->id);
 
         $response->assertForbidden()->assertJsonPath('message', 'Accès interdit.');
         $this->assertModelExists($order);

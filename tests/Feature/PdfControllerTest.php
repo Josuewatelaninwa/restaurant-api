@@ -92,7 +92,7 @@ class PdfControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'payee']);
 
         $response = $this->withToken($this->tokenFor($user))->getJson(
-            '/api/orders/'.$order->id.'/receipt',
+            '/api/v1/orders/'.$order->id.'/receipt',
         );
 
         $this->assertPdfDownload($response, 'recu-'.$order->id.'.pdf');
@@ -107,7 +107,7 @@ class PdfControllerTest extends TestCase
         $order = Order::factory()->for($server)->create(['statut' => 'payee']);
 
         $response = $this->withToken($this->tokenFor($server))->getJson(
-            '/api/orders/'.$order->id.'/receipt',
+            '/api/v1/orders/'.$order->id.'/receipt',
         );
 
         $this->assertPdfDownload($response, 'recu-'.$order->id.'.pdf');
@@ -123,7 +123,7 @@ class PdfControllerTest extends TestCase
         $order = Order::factory()->for($otherServer)->create(['statut' => 'payee']);
 
         $response = $this->withToken($this->tokenFor($server))->getJson(
-            '/api/orders/'.$order->id.'/receipt',
+            '/api/v1/orders/'.$order->id.'/receipt',
         );
 
         $response->assertForbidden()
@@ -139,7 +139,7 @@ class PdfControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'payee']);
 
         $response = $this->withToken($this->tokenFor($cook))->getJson(
-            '/api/orders/'.$order->id.'/receipt',
+            '/api/v1/orders/'.$order->id.'/receipt',
         );
 
         $response->assertForbidden()
@@ -153,7 +153,7 @@ class PdfControllerTest extends TestCase
     {
         $order = Order::factory()->create(['statut' => 'payee']);
 
-        $response = $this->getJson('/api/orders/'.$order->id.'/receipt');
+        $response = $this->getJson('/api/v1/orders/'.$order->id.'/receipt');
 
         $response->assertUnauthorized()
             ->assertJsonPath('message', 'Unauthenticated.');
@@ -168,7 +168,7 @@ class PdfControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie']);
 
         $response = $this->withToken($this->tokenFor($cashier))->getJson(
-            '/api/orders/'.$order->id.'/receipt',
+            '/api/v1/orders/'.$order->id.'/receipt',
         );
 
         $response->assertStatus(409)
@@ -190,7 +190,7 @@ class PdfControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'payee']);
 
         $response = $this->withToken($this->tokenFor($cashier))->getJson(
-            '/api/orders/'.$order->id.'/receipt',
+            '/api/v1/orders/'.$order->id.'/receipt',
         );
 
         $response->assertForbidden()
@@ -206,7 +206,7 @@ class PdfControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($this->tokenFor($admin))->getJson(
-            '/api/reports/daily?date=2026-12-01',
+            '/api/v1/reports/daily?date=2026-12-01',
         );
 
         $this->assertPdfDownload($response, 'rapport-journalier-2026-12-01.pdf');
@@ -219,7 +219,7 @@ class PdfControllerTest extends TestCase
     {
         $cashier = User::factory()->create(['role' => 'caissier']);
 
-        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/reports/daily');
+        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/v1/reports/daily');
 
         $response->assertForbidden()
             ->assertJsonPath('message', 'Accès interdit.');
@@ -235,7 +235,7 @@ class PdfControllerTest extends TestCase
         $user = User::factory()->create(['role' => $role]);
 
         $response = $this->withToken($this->tokenFor($user))->getJson(
-            '/api/reports/cash?date_from=2026-12-01&date_to=2026-12-01',
+            '/api/v1/reports/cash?date_from=2026-12-01&date_to=2026-12-01',
         );
 
         $this->assertPdfDownload(
@@ -251,7 +251,7 @@ class PdfControllerTest extends TestCase
     {
         $server = User::factory()->create(['role' => 'serveur']);
 
-        $response = $this->withToken($this->tokenFor($server))->getJson('/api/reports/cash');
+        $response = $this->withToken($this->tokenFor($server))->getJson('/api/v1/reports/cash');
 
         $response->assertForbidden()
             ->assertJsonPath('message', 'Accès interdit.');
@@ -265,17 +265,17 @@ class PdfControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $token = $this->tokenFor($admin);
 
-        $invalidFormat = $this->withToken($token)->getJson('/api/reports/daily?date=01-12-2026');
+        $invalidFormat = $this->withToken($token)->getJson('/api/v1/reports/daily?date=01-12-2026');
         $invalidFormat->assertUnprocessable()
             ->assertJsonPath('errors.date.0', 'La date doit respecter le format AAAA-MM-JJ.');
 
         $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
-        $futureDate = $this->withToken($token)->getJson('/api/reports/daily?date=2026-12-02');
+        $futureDate = $this->withToken($token)->getJson('/api/v1/reports/daily?date=2026-12-02');
         $futureDate->assertUnprocessable()
             ->assertJsonPath('errors.date.0', 'La date du rapport ne peut pas être dans le futur.');
 
         $reversedPeriod = $this->withToken($token)->getJson(
-            '/api/reports/cash?date_from=2026-12-02&date_to=2026-12-01',
+            '/api/v1/reports/cash?date_from=2026-12-02&date_to=2026-12-01',
         );
         $reversedPeriod->assertUnprocessable()
             ->assertJsonPath(
@@ -284,7 +284,7 @@ class PdfControllerTest extends TestCase
             );
 
         $longPeriod = $this->withToken($token)->getJson(
-            '/api/reports/cash?date_from=2026-01-01&date_to=2026-04-04',
+            '/api/v1/reports/cash?date_from=2026-01-01&date_to=2026-04-04',
         );
         $longPeriod->assertUnprocessable()
             ->assertJsonPath('errors.date_to.0', 'La période ne peut pas dépasser 93 jours.');
@@ -298,7 +298,7 @@ class PdfControllerTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/reports/daily');
+        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/v1/reports/daily');
 
         $this->assertPdfDownload($response, 'rapport-journalier-2026-12-01.pdf');
     }
@@ -447,7 +447,7 @@ class PdfControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($cashier))->getJson(
-            '/api/orders/'.$order->id.'/receipt',
+            '/api/v1/orders/'.$order->id.'/receipt',
         );
 
         $this->assertPdfDownload($response, 'recu-'.$order->id.'.pdf');

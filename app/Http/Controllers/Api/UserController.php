@@ -8,12 +8,14 @@ use App\Http\Requests\Api\UpdateUserRequest;
 use App\Http\Resources\Api\UserResource;
 use App\Models\User;
 use App\Services\UserService;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Laravel\Sanctum\PersonalAccessToken;
 
+#[Group('Utilisateurs', 'Comptes du personnel, réservés à l’administrateur.', weight: 2)]
 class UserController extends Controller
 {
     /**

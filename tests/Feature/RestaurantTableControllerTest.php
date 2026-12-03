@@ -41,7 +41,7 @@ class RestaurantTableControllerTest extends TestCase
      */
     public function test_table_index_returns_json_401_without_a_token(): void
     {
-        $response = $this->get('/api/tables');
+        $response = $this->get('/api/v1/tables');
 
         $response->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
     }
@@ -55,7 +55,7 @@ class RestaurantTableControllerTest extends TestCase
         $user = User::factory()->create(['role' => $role]);
         RestaurantTable::factory()->create();
 
-        $response = $this->withToken($this->tokenFor($user))->getJson('/api/tables');
+        $response = $this->withToken($this->tokenFor($user))->getJson('/api/v1/tables');
 
         $response->assertOk()->assertJsonCount(1, 'data');
     }
@@ -68,7 +68,7 @@ class RestaurantTableControllerTest extends TestCase
         $server = User::factory()->create(['role' => 'serveur']);
         $table = RestaurantTable::factory()->create(['numero' => 12]);
 
-        $response = $this->withToken($this->tokenFor($server))->getJson('/api/tables/'.$table->id);
+        $response = $this->withToken($this->tokenFor($server))->getJson('/api/v1/tables/'.$table->id);
 
         $response->assertOk()
             ->assertJsonPath('data.id', $table->id)
@@ -82,7 +82,7 @@ class RestaurantTableControllerTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $response = $this->withToken($this->tokenFor($admin))->postJson('/api/tables', [
+        $response = $this->withToken($this->tokenFor($admin))->postJson('/api/v1/tables', [
             'numero' => 15,
             'capacite' => 6,
         ]);
@@ -107,7 +107,7 @@ class RestaurantTableControllerTest extends TestCase
     {
         $server = User::factory()->create(['role' => 'serveur']);
 
-        $response = $this->withToken($this->tokenFor($server))->postJson('/api/tables', [
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/tables', [
             'numero' => 16,
             'capacite' => 4,
         ]);
@@ -124,7 +124,7 @@ class RestaurantTableControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         RestaurantTable::factory()->create(['numero' => 7]);
 
-        $response = $this->withToken($this->tokenFor($admin))->postJson('/api/tables', [
+        $response = $this->withToken($this->tokenFor($admin))->postJson('/api/v1/tables', [
             'numero' => 7,
             'capacite' => 51,
         ]);
@@ -149,7 +149,7 @@ class RestaurantTableControllerTest extends TestCase
             'statut' => 'libre',
         ]);
 
-        $response = $this->withToken($this->tokenFor($admin))->patchJson('/api/tables/'.$table->id, [
+        $response = $this->withToken($this->tokenFor($admin))->patchJson('/api/v1/tables/'.$table->id, [
             'numero' => 8,
             'capacite' => 5,
             'statut' => 'occupee',
@@ -176,7 +176,7 @@ class RestaurantTableControllerTest extends TestCase
         $table = RestaurantTable::factory()->create();
         Order::factory()->create(['restaurant_table_id' => $table->id]);
 
-        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/tables/'.$table->id);
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/tables/'.$table->id);
 
         $response->assertStatus(409)
             ->assertJsonPath(
@@ -194,7 +194,7 @@ class RestaurantTableControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $table = RestaurantTable::factory()->create();
 
-        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/tables/'.$table->id);
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/tables/'.$table->id);
 
         $response->assertOk()->assertJsonPath('message', 'Table supprimée.');
         $this->assertDatabaseMissing('restaurant_tables', ['id' => $table->id]);
