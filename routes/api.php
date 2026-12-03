@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\MenuItemController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PdfController;
 use App\Http\Controllers\Api\RestaurantTableController;
 use App\Http\Controllers\Api\StatsController;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,15 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])
         ->middleware('role:caissier,admin')
         ->name('orders.payments.store');
+    Route::get('/orders/{order}/receipt', [PdfController::class, 'receipt'])
+        ->middleware('role:caissier,admin,serveur')
+        ->name('orders.receipt');
+    Route::get('/reports/daily', [PdfController::class, 'daily'])
+        ->middleware('role:admin')
+        ->name('reports.daily');
+    Route::get('/reports/cash', [PdfController::class, 'cash'])
+        ->middleware('role:caissier,admin')
+        ->name('reports.cash');
     Route::middleware('role:caissier,admin')->group(function (): void {
         Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
         Route::get('/payments/summary', [PaymentController::class, 'summary'])->name('payments.summary');
