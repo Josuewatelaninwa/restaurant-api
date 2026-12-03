@@ -18,7 +18,7 @@ class AuthControllerTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $response = $this->postJson('/api/login', [
+        $response = $this->postJson('/api/v1/login', [
             'email' => $user->email,
             'password' => 'password',
         ]);
@@ -42,11 +42,11 @@ class AuthControllerTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $wrongPasswordResponse = $this->postJson('/api/login', [
+        $wrongPasswordResponse = $this->postJson('/api/v1/login', [
             'email' => $user->email,
             'password' => 'incorrect',
         ]);
-        $unknownEmailResponse = $this->postJson('/api/login', [
+        $unknownEmailResponse = $this->postJson('/api/v1/login', [
             'email' => 'absent@example.test',
             'password' => 'incorrect',
         ]);
@@ -66,7 +66,7 @@ class AuthControllerTest extends TestCase
     {
         $user = User::factory()->create(['actif' => false]);
 
-        $response = $this->postJson('/api/login', [
+        $response = $this->postJson('/api/v1/login', [
             'email' => $user->email,
             'password' => 'password',
         ]);
@@ -82,7 +82,7 @@ class AuthControllerTest extends TestCase
      */
     public function test_login_returns_french_json_validation_errors(): void
     {
-        $response = $this->post('/api/login', []);
+        $response = $this->post('/api/v1/login', []);
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['email', 'password'])
@@ -95,7 +95,7 @@ class AuthControllerTest extends TestCase
      */
     public function test_me_returns_json_401_without_a_token(): void
     {
-        $response = $this->get('/api/me');
+        $response = $this->get('/api/v1/me');
 
         $response->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
     }
@@ -108,7 +108,7 @@ class AuthControllerTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('mobile')->plainTextToken;
 
-        $response = $this->withToken($token)->get('/api/me');
+        $response = $this->withToken($token)->get('/api/v1/me');
 
         $response->assertOk()
             ->assertJsonStructure([
@@ -127,7 +127,7 @@ class AuthControllerTest extends TestCase
         $currentToken = $user->createToken('mobile')->plainTextToken;
         $otherToken = $user->createToken('other-device')->plainTextToken;
 
-        $logoutResponse = $this->withToken($currentToken)->post('/api/logout');
+        $logoutResponse = $this->withToken($currentToken)->post('/api/v1/logout');
 
         $logoutResponse->assertOk()->assertJsonPath('message', 'Déconnexion réussie.');
         $this->assertDatabaseCount('personal_access_tokens', 1);
@@ -136,8 +136,8 @@ class AuthControllerTest extends TestCase
 
         Auth::forgetGuards();
 
-        $this->withToken($currentToken)->get('/api/me')->assertUnauthorized();
-        $this->withToken($otherToken)->get('/api/me')->assertOk();
+        $this->withToken($currentToken)->get('/api/v1/me')->assertUnauthorized();
+        $this->withToken($otherToken)->get('/api/v1/me')->assertOk();
     }
 
     /**
@@ -145,8 +145,20 @@ class AuthControllerTest extends TestCase
      */
     public function test_unknown_api_route_returns_json_404(): void
     {
-        $response = $this->get('/api/route-inconnue');
+        $response = $this->get('/api/v1/route-inconnue');
 
         $response->assertNotFound()->assertJsonStructure(['message']);
+    }
+
+    /**
+     * N'expose les routes de l'API que sous le préfixe versionné /api/v1.
+     */
+    public function test_api_routes_are_only_available_under_the_v1_prefix(): void
+    {
+        $user = User::factory()->create();
+        $credentials = ['email' => $user->email, 'password' => 'password'];
+
+        $this->postJson('/api/login', $credentials)->assertNotFound();
+        $this->postJson('/api/v1/login', $credentials)->assertOk();
     }
 }

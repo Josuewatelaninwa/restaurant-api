@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\RestaurantTable;
 use App\Models\User;
 use App\Services\OrderService;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
+#[Group('Commandes', 'Prise de commande par les serveurs et suivi en cuisine.', weight: 6)]
 class OrderController extends Controller
 {
     /**

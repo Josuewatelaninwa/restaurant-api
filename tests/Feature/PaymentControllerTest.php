@@ -85,7 +85,7 @@ class PaymentControllerTest extends TestCase
     {
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
-        $response = $this->post('/api/orders/'.$order->id.'/payments', [
+        $response = $this->post('/api/v1/orders/'.$order->id.'/payments', [
             'mode' => 'carte',
             'montant' => '10.00',
         ]);
@@ -103,7 +103,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '10.00'],
         );
 
@@ -133,7 +133,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($user))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '10.00'],
         );
 
@@ -161,7 +161,7 @@ class PaymentControllerTest extends TestCase
         $token = $this->tokenFor($cashier);
 
         $firstPayment = $this->withToken($token)->postJson(
-            '/api/orders/'.$firstOrder->id.'/payments',
+            '/api/v1/orders/'.$firstOrder->id.'/payments',
             ['mode' => 'carte', 'montant' => '10.00'],
         );
         $firstPayment->assertCreated()
@@ -170,7 +170,7 @@ class PaymentControllerTest extends TestCase
         $this->assertDatabaseHas('restaurant_tables', ['id' => $table->id, 'statut' => 'occupee']);
 
         $secondPayment = $this->withToken($token)->postJson(
-            '/api/orders/'.$secondOrder->id.'/payments',
+            '/api/v1/orders/'.$secondOrder->id.'/payments',
             ['mode' => 'especes', 'montant' => '5.00'],
         );
         $secondPayment->assertCreated();
@@ -188,7 +188,7 @@ class PaymentControllerTest extends TestCase
         $token = $this->tokenFor($cashier);
 
         $cashPayment = $this->withToken($token)->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'especes', 'montant' => '3.10', 'montant_recu' => '5.00'],
         );
 
@@ -199,7 +199,7 @@ class PaymentControllerTest extends TestCase
         $this->assertNull(Payment::query()->findOrFail($cashPayment->json('data.id'))->getAttribute('rendu'));
 
         $cardPayment = $this->withToken($token)->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '6.90'],
         );
 
@@ -219,7 +219,7 @@ class PaymentControllerTest extends TestCase
 
         foreach (range(1, 3) as $paymentNumber) {
             $response = $this->withToken($token)->postJson(
-                '/api/orders/'.$order->id.'/payments',
+                '/api/v1/orders/'.$order->id.'/payments',
                 ['mode' => 'carte', 'montant' => '0.10'],
             );
 
@@ -243,7 +243,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => $status, 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '1.00'],
         );
 
@@ -264,7 +264,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'payee', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '1.00'],
         );
 
@@ -286,7 +286,7 @@ class PaymentControllerTest extends TestCase
         Payment::factory()->for($order)->create(['montant' => '6.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '4.01'],
         );
 
@@ -305,7 +305,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => $amount],
         );
 
@@ -322,7 +322,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'cheque', 'montant' => '1.00'],
         );
 
@@ -339,7 +339,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '1.001'],
         );
 
@@ -356,7 +356,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '99999999.99']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '100000000.00'],
         );
 
@@ -373,7 +373,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'especes', 'montant' => '1.00', 'montant_recu' => '0.99'],
         );
 
@@ -394,7 +394,7 @@ class PaymentControllerTest extends TestCase
         $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
 
         $response = $this->withToken($this->tokenFor($cashier))->postJson(
-            '/api/orders/'.$order->id.'/payments',
+            '/api/v1/orders/'.$order->id.'/payments',
             ['mode' => 'carte', 'montant' => '1.00', 'montant_recu' => '5.00'],
         );
 
@@ -433,14 +433,14 @@ class PaymentControllerTest extends TestCase
         ]);
         $token = $this->tokenFor($cashier);
 
-        $modeResponse = $this->withToken($token)->getJson('/api/payments?mode=especes');
-        $orderResponse = $this->withToken($token)->getJson('/api/payments?order_id='.$firstOrder->id);
-        $cashierResponse = $this->withToken($token)->getJson('/api/payments?caissier_id='.$otherCashier->id);
-        $dateResponse = $this->withToken($token)->getJson('/api/payments?date=2025-02-02');
+        $modeResponse = $this->withToken($token)->getJson('/api/v1/payments?mode=especes');
+        $orderResponse = $this->withToken($token)->getJson('/api/v1/payments?order_id='.$firstOrder->id);
+        $cashierResponse = $this->withToken($token)->getJson('/api/v1/payments?caissier_id='.$otherCashier->id);
+        $dateResponse = $this->withToken($token)->getJson('/api/v1/payments?date=2025-02-02');
         $rangeResponse = $this->withToken($token)->getJson(
-            '/api/payments?date_from=2025-02-01&date_to=2025-02-02',
+            '/api/v1/payments?date_from=2025-02-01&date_to=2025-02-02',
         );
-        $sortResponse = $this->withToken($token)->getJson('/api/payments?sort=montant&direction=desc');
+        $sortResponse = $this->withToken($token)->getJson('/api/v1/payments?sort=montant&direction=desc');
 
         $modeResponse->assertOk()
             ->assertJsonCount(1, 'data')
@@ -462,7 +462,7 @@ class PaymentControllerTest extends TestCase
         $cashier = User::factory()->create(['role' => 'caissier']);
         $payment = Payment::factory()->for($cashier, 'caissier')->create(['montant' => '12.30']);
 
-        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/payments/'.$payment->id);
+        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/v1/payments/'.$payment->id);
 
         $response->assertOk()
             ->assertJsonPath('data.id', $payment->id)
@@ -485,8 +485,8 @@ class PaymentControllerTest extends TestCase
             ->create(['paid_at' => '2025-04-01 10:00:00']);
         $token = $this->tokenFor($cashier);
 
-        $firstPage = $this->withToken($token)->getJson('/api/payments?per_page=500');
-        $secondPage = $this->withToken($token)->getJson('/api/payments?per_page=5&page=2');
+        $firstPage = $this->withToken($token)->getJson('/api/v1/payments?per_page=500');
+        $secondPage = $this->withToken($token)->getJson('/api/v1/payments?per_page=5&page=2');
 
         $firstPage->assertOk()
             ->assertJsonCount(100, 'data')
@@ -504,7 +504,7 @@ class PaymentControllerTest extends TestCase
     {
         $cashier = User::factory()->create(['role' => 'caissier']);
 
-        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/payments?sort=mode');
+        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/v1/payments?sort=mode');
 
         $response->assertUnprocessable()
             ->assertJsonPath('errors.sort.0', 'Le tri demandé est invalide.');
@@ -539,7 +539,7 @@ class PaymentControllerTest extends TestCase
         ]);
 
         $response = $this->withToken($this->tokenFor($cashier))->getJson(
-            '/api/payments/summary?date_from=2025-05-01&date_to=2025-05-03',
+            '/api/v1/payments/summary?date_from=2025-05-01&date_to=2025-05-03',
         );
 
         $response->assertOk()
@@ -563,7 +563,7 @@ class PaymentControllerTest extends TestCase
         $cashier = User::factory()->create(['role' => 'caissier']);
 
         $response = $this->withToken($this->tokenFor($cashier))->getJson(
-            '/api/payments/summary?date_from=2025-05-10&date_to=2025-05-10',
+            '/api/v1/payments/summary?date_from=2025-05-10&date_to=2025-05-10',
         );
 
         $response->assertOk()
@@ -591,7 +591,7 @@ class PaymentControllerTest extends TestCase
         ]);
         $today = now()->toDateString();
 
-        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/payments/summary');
+        $response = $this->withToken($this->tokenFor($cashier))->getJson('/api/v1/payments/summary');
 
         $response->assertOk()
             ->assertJsonPath('data.date_from', $today)
@@ -613,7 +613,7 @@ class PaymentControllerTest extends TestCase
             'mode' => 'especes',
         ]);
 
-        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/orders/'.$order->id);
+        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/v1/orders/'.$order->id);
 
         $response->assertOk()
             ->assertJsonPath('data.montant_paye', 3.1)
@@ -631,10 +631,10 @@ class PaymentControllerTest extends TestCase
             ->filter(fn (RoutingRoute $route): bool => in_array(
                 $route->uri(),
                 [
-                    'api/orders/{order}/payments',
-                    'api/payments',
-                    'api/payments/summary',
-                    'api/payments/{payment}',
+                    'api/v1/orders/{order}/payments',
+                    'api/v1/payments',
+                    'api/v1/payments/summary',
+                    'api/v1/payments/{payment}',
                 ],
                 true,
             ));

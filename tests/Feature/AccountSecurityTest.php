@@ -21,7 +21,7 @@ class AccountSecurityTest extends TestCase
         $this->freezeSecond();
         $user = User::factory()->create();
 
-        $response = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'password']);
+        $response = $this->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password']);
 
         $response->assertOk()->assertJsonPath('expires_at', now()->addMinutes(720)->toIso8601String());
         $this->assertTrue($user->tokens()->firstOrFail()->expires_at->equalTo(now()->addMinutes(720)));
@@ -35,7 +35,7 @@ class AccountSecurityTest extends TestCase
         config(['sanctum.expiration' => null]);
         $user = User::factory()->create();
 
-        $this->postJson('/api/login', ['email' => $user->email, 'password' => 'password'])
+        $this->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'])
             ->assertOk()
             ->assertJsonPath('expires_at', null);
     }
@@ -47,15 +47,15 @@ class AccountSecurityTest extends TestCase
     {
         config(['sanctum.expiration' => 720]);
         $user = User::factory()->create();
-        $token = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'password'])
+        $token = $this->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'])
             ->json('token');
 
         $this->travel(719)->minutes();
-        $this->withToken($token)->getJson('/api/me')->assertOk();
+        $this->withToken($token)->getJson('/api/v1/me')->assertOk();
 
         Auth::forgetGuards();
         $this->travel(2)->minutes();
-        $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
+        $this->withToken($token)->getJson('/api/v1/me')->assertUnauthorized();
     }
 
     /**
@@ -69,7 +69,7 @@ class AccountSecurityTest extends TestCase
         $user->createToken('tablette');
         $otherUser->createToken('mobile');
 
-        $this->withToken($currentToken)->postJson('/api/logout-all')
+        $this->withToken($currentToken)->postJson('/api/v1/logout-all')
             ->assertOk()
             ->assertJsonPath('message', 'Déconnexion de tous les appareils réussie.');
 
@@ -77,7 +77,7 @@ class AccountSecurityTest extends TestCase
         $this->assertSame(1, $otherUser->tokens()->count());
 
         Auth::forgetGuards();
-        $this->withToken($currentToken)->getJson('/api/me')->assertUnauthorized();
+        $this->withToken($currentToken)->getJson('/api/v1/me')->assertUnauthorized();
     }
 
     /**
@@ -89,7 +89,7 @@ class AccountSecurityTest extends TestCase
         $currentToken = $user->createToken('mobile')->plainTextToken;
         $user->createToken('autre-appareil');
 
-        $this->withToken($currentToken)->putJson('/api/me/password', [
+        $this->withToken($currentToken)->putJson('/api/v1/me/password', [
             'current_password' => 'password',
             'password' => 'nouveau-secret',
             'password_confirmation' => 'nouveau-secret',
@@ -99,7 +99,7 @@ class AccountSecurityTest extends TestCase
         $this->assertSame(['mobile'], $user->tokens()->pluck('name')->all());
 
         Auth::forgetGuards();
-        $this->withToken($currentToken)->getJson('/api/me')->assertOk();
+        $this->withToken($currentToken)->getJson('/api/v1/me')->assertOk();
     }
 
     /**
@@ -110,14 +110,14 @@ class AccountSecurityTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('mobile')->plainTextToken;
 
-        $this->withToken($token)->putJson('/api/me/password', [
+        $this->withToken($token)->putJson('/api/v1/me/password', [
             'current_password' => 'incorrect',
             'password' => 'nouveau-secret',
             'password_confirmation' => 'nouveau-secret',
         ])->assertUnprocessable()
             ->assertJsonPath('errors.current_password.0', 'Le mot de passe actuel est incorrect.');
 
-        $this->withToken($token)->putJson('/api/me/password', [
+        $this->withToken($token)->putJson('/api/v1/me/password', [
             'current_password' => 'password',
             'password' => 'password',
             'password_confirmation' => 'password',
@@ -132,7 +132,7 @@ class AccountSecurityTest extends TestCase
      */
     public function test_account_security_routes_require_authentication(): void
     {
-        $this->postJson('/api/logout-all')->assertUnauthorized();
-        $this->putJson('/api/me/password', [])->assertUnauthorized();
+        $this->postJson('/api/v1/logout-all')->assertUnauthorized();
+        $this->putJson('/api/v1/me/password', [])->assertUnauthorized();
     }
 }

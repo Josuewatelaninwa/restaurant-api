@@ -8,11 +8,13 @@ use App\Http\Requests\Api\UpdatePasswordRequest;
 use App\Http\Resources\Api\UserResource;
 use App\Models\User;
 use App\Services\UserService;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\PersonalAccessToken;
 
+#[Group('Authentification', 'Connexion, déconnexion et compte de l’utilisateur connecté.', weight: 1)]
 class AuthController extends Controller
 {
     /**

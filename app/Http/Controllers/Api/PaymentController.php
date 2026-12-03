@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Services\MoneyAmount;
 use App\Services\PaymentService;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
+#[Group('Paiements', 'Encaissement des commandes servies et suivi de la caisse.', weight: 7)]
 class PaymentController extends Controller
 {
     private const MODES = ['especes', 'carte', 'mobile_money'];

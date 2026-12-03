@@ -8,6 +8,7 @@ use App\Http\Requests\Api\UpdateAvailabilityRequest;
 use App\Http\Requests\Api\UpdateMenuItemRequest;
 use App\Http\Resources\Api\MenuItemResource;
 use App\Models\MenuItem;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
+#[Group('Plats', 'Plats du menu : recherche, filtres, image et disponibilité.', weight: 4)]
 class MenuItemController extends Controller
 {
     /**

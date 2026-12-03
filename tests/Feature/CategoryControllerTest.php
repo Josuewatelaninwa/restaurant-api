@@ -33,7 +33,7 @@ class CategoryControllerTest extends TestCase
      */
     public function test_category_index_returns_401_without_a_token(): void
     {
-        $this->get('/api/categories')->assertUnauthorized();
+        $this->get('/api/v1/categories')->assertUnauthorized();
     }
 
     /**
@@ -46,7 +46,7 @@ class CategoryControllerTest extends TestCase
         $user = User::factory()->create(['role' => $role]);
 
         $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->getJson('/api/categories')
+            ->getJson('/api/v1/categories')
             ->assertOk();
     }
 
@@ -64,8 +64,8 @@ class CategoryControllerTest extends TestCase
         $token = $user->createToken('mobile')->plainTextToken;
 
         $response = $this->withToken($token)
-            ->getJson('/api/categories?search=Desserts');
-        $showResponse = $this->withToken($token)->getJson('/api/categories/'.$desserts->id);
+            ->getJson('/api/v1/categories?search=Desserts');
+        $showResponse = $this->withToken($token)->getJson('/api/v1/categories/'.$desserts->id);
 
         $response->assertOk()
             ->assertJsonCount(2, 'data')
@@ -84,7 +84,7 @@ class CategoryControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->postJson('/api/categories', ['nom' => 'Desserts']);
+            ->postJson('/api/v1/categories', ['nom' => 'Desserts']);
 
         $response->assertCreated()->assertJsonPath('data.nom', 'Desserts');
         $this->assertDatabaseHas('categories', ['nom' => 'Desserts']);
@@ -98,7 +98,7 @@ class CategoryControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'serveur']);
 
         $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->postJson('/api/categories', ['nom' => 'Desserts'])
+            ->postJson('/api/v1/categories', ['nom' => 'Desserts'])
             ->assertForbidden();
     }
 
@@ -111,7 +111,7 @@ class CategoryControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->postJson('/api/categories', ['nom' => 'Desserts']);
+            ->postJson('/api/v1/categories', ['nom' => 'Desserts']);
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['nom'])
@@ -127,7 +127,7 @@ class CategoryControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->patchJson('/api/categories/'.$category->id, ['nom' => 'Desserts']);
+            ->patchJson('/api/v1/categories/'.$category->id, ['nom' => 'Desserts']);
 
         $response->assertOk()->assertJsonPath('data.nom', 'Desserts');
         $this->assertDatabaseHas('categories', ['id' => $category->id, 'nom' => 'Desserts']);
@@ -143,7 +143,7 @@ class CategoryControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->deleteJson('/api/categories/'.$category->id);
+            ->deleteJson('/api/v1/categories/'.$category->id);
 
         $response->assertConflict()
             ->assertJsonPath('message', 'Impossible de supprimer une catégorie qui contient des plats.');
@@ -159,7 +159,7 @@ class CategoryControllerTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
 
         $response = $this->withToken($user->createToken('mobile')->plainTextToken)
-            ->deleteJson('/api/categories/'.$category->id);
+            ->deleteJson('/api/v1/categories/'.$category->id);
 
         $response->assertOk()->assertJsonPath('message', 'Catégorie supprimée.');
         $this->assertDatabaseMissing('categories', ['id' => $category->id]);

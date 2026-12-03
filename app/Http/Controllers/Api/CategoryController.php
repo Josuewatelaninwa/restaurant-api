@@ -7,10 +7,12 @@ use App\Http\Requests\Api\StoreCategoryRequest;
 use App\Http\Requests\Api\UpdateCategoryRequest;
 use App\Http\Resources\Api\CategoryResource;
 use App\Models\Category;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
+#[Group('Catégories', 'Catégories du menu : consultation pour tous, gestion par l’administrateur.', weight: 3)]
 class CategoryController extends Controller
 {
     /**

@@ -8,9 +8,11 @@ use App\Http\Requests\Api\DailyReportRequest;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\PdfReportService;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
+#[Group('Rapports PDF', 'Reçus, rapport du jour et rapport de caisse au format PDF.', weight: 8)]
 class PdfController extends Controller
 {
     /**
