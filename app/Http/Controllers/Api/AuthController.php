@@ -4,16 +4,24 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\LoginRequest;
+use App\Http\Requests\Api\UpdatePasswordRequest;
 use App\Http\Resources\Api\UserResource;
 use App\Models\User;
+use App\Services\UserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
     /**
-     * Authentifie un utilisateur actif et crée un token mobile.
+     * Construit le contrôleur avec la logique de gestion des comptes.
+     */
+    public function __construct(private UserService $userService) {}
+
+    /**
+     * Authentifie un utilisateur actif et crée un token mobile à durée limitée.
      */
     public function login(LoginRequest $request): JsonResponse
     {
@@ -28,10 +36,13 @@ class AuthController extends Controller
             return response()->json(['message' => 'Compte désactivé.'], 403);
         }
 
-        $token = $user->createToken('mobile')->plainTextToken;
+        $expirationMinutes = (int) config('sanctum.expiration');
+        $expiresAt = $expirationMinutes > 0 ? now()->addMinutes($expirationMinutes) : null;
+        $token = $user->createToken('mobile', ['*'], $expiresAt)->plainTextToken;
 
         return response()->json([
             'token' => $token,
+            'expires_at' => $expiresAt?->toIso8601String(),
             'user' => UserResource::make($user),
         ]);
     }
@@ -44,6 +55,32 @@ class AuthController extends Controller
         $request->user()->currentAccessToken()->delete();
 
         return response()->json(['message' => 'Déconnexion réussie.']);
+    }
+
+    /**
+     * Révoque tous les tokens de l'utilisateur, sur tous ses appareils.
+     */
+    public function logoutAll(Request $request): JsonResponse
+    {
+        $this->userService->revokeTokens($request->user());
+
+        return response()->json(['message' => 'Déconnexion de tous les appareils réussie.']);
+    }
+
+    /**
+     * Change le mot de passe de l'utilisateur et déconnecte ses autres appareils.
+     */
+    public function updatePassword(UpdatePasswordRequest $request): JsonResponse
+    {
+        $token = $request->user()->currentAccessToken();
+
+        $this->userService->changeOwnPassword(
+            $request->user(),
+            $request->validated('password'),
+            $token instanceof PersonalAccessToken ? (int) $token->getKey() : null,
+        );
+
+        return response()->json(['message' => 'Mot de passe modifié. Vos autres appareils ont été déconnectés.']);
     }
 
     /**

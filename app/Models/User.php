@@ -17,6 +17,13 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
+    /**
+     * Rôles disponibles pour les comptes du personnel.
+     *
+     * @var list<string>
+     */
+    public const ROLES = ['admin', 'serveur', 'cuisinier', 'caissier'];
+
     protected $fillable = [
         'name',
         'email',
