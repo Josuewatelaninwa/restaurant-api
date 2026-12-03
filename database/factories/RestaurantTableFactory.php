@@ -21,6 +21,7 @@ class RestaurantTableFactory extends Factory
             'numero' => fake()->unique()->numberBetween(1, 100),
             'capacite' => fake()->randomElement([2, 4, 6, 8]),
             'statut' => 'libre',
+            'qr_token' => RestaurantTable::newQrToken(),
         ];
     }
 }

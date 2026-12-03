@@ -34,6 +34,7 @@ class OrderResource extends JsonResource
             'type' => $this->type,
             'statut' => $this->statut->value,
             'nom_client' => $this->nom_client,
+            'origine' => $this->origine,
             'total' => MoneyAmount::toNumber($totalInCents),
             'montant_paye' => MoneyAmount::toNumber($paidInCents),
             'reste_a_payer' => MoneyAmount::toNumber(max(0, $totalInCents - $paidInCents)),
@@ -43,13 +44,16 @@ class OrderResource extends JsonResource
                     'id' => $this->restaurantTable->id,
                     'numero' => $this->restaurantTable->numero,
                 ]),
-            'serveur' => $this->whenLoaded('user', fn () => [
-                'id' => $this->user->id,
-                'nom' => $this->user->name,
-            ]),
+            'serveur' => $this->whenLoaded('user', fn () => $this->user === null
+                ? null
+                : [
+                    'id' => $this->user->id,
+                    'nom' => $this->user->name,
+                ]),
             'items' => OrderItemResource::collection($this->whenLoaded('orderItems')),
             'payments' => PaymentResource::collection($this->whenLoaded('payments')),
             'created_at' => $this->created_at,
+            'validated_at' => $this->validated_at,
             'preparation_started_at' => $this->preparation_started_at,
             'ready_at' => $this->ready_at,
             'served_at' => $this->served_at,

@@ -14,8 +14,10 @@ class OrderService
 {
     private const MAX_ORDER_TOTAL_CENTS = 9_999_999_999;
 
+    private const MAX_PENDING_QR_ORDERS_PER_TABLE = 3;
+
     /**
-     * Crée une commande et ses lignes à partir des prix enregistrés en base.
+     * Crée une commande prise par un serveur, confirmée dès sa création, à partir des prix en base.
      *
      * @param  array{
      *     type: string,
@@ -36,30 +38,51 @@ class OrderService
                     ->firstOrFail();
             }
 
-            $pricedItems = $this->priceItems($attributes['items']);
-            $order = Order::query()->create([
+            return $this->storeOrder([
                 'type' => $attributes['type'],
-                'restaurant_table_id' => $table?->id,
                 'user_id' => $server->id,
                 'nom_client' => $attributes['nom_client'] ?? null,
                 'statut' => OrderStatus::EnAttente,
-                'total' => MoneyAmount::fromCents($pricedItems['total_cents']),
-            ]);
+                'origine' => 'serveur',
+                'validated_at' => now(),
+            ], $attributes['items'], $table);
+        });
+    }
 
-            foreach ($pricedItems['items'] as $item) {
-                $order->orderItems()->create($item);
+    /**
+     * Enregistre une commande passée depuis le QR code d'une table, sans serveur,
+     * en attente de validation, dans la limite des commandes non encore confirmées.
+     *
+     * @param  array<int, array{menu_item_id: int, quantite: int}>  $items
+     */
+    public function createQrOrder(RestaurantTable $table, array $items, ?string $customerName): Order
+    {
+        return DB::transaction(function () use ($table, $items, $customerName): Order {
+            $lockedTable = RestaurantTable::query()
+                ->whereKey($table->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            $pendingOrderCount = $lockedTable->orders()
+                ->where('statut', OrderStatus::AValider->value)
+                ->count();
+
+            if ($pendingOrderCount >= self::MAX_PENDING_QR_ORDERS_PER_TABLE) {
+                throw ValidationException::withMessages([
+                    'quantites' => [
+                        'Vous avez déjà '.self::MAX_PENDING_QR_ORDERS_PER_TABLE
+                            .' commandes en attente de confirmation. Un serveur va passer les confirmer.',
+                    ],
+                ]);
             }
 
-            if ($table !== null) {
-                $table->update(['statut' => 'occupee']);
-            }
-
-            return $order->load([
-                'restaurantTable',
-                'user',
-                'orderItems.menuItem',
-                'payments.caissier',
-            ]);
+            return $this->storeOrder([
+                'type' => 'sur_place',
+                'user_id' => null,
+                'nom_client' => $customerName,
+                'statut' => OrderStatus::AValider,
+                'origine' => 'qr',
+                'validated_at' => null,
+            ], $items, $lockedTable);
         });
     }
 
@@ -102,6 +125,8 @@ class OrderService
 
     /**
      * Verrouille la commande, autorise la transition et renseigne son horodatage.
+     *
+     * Valider une commande passée par QR code l'attribue au serveur qui la valide.
      */
     public function changeStatus(Order $order, OrderStatus $nextStatus, User $actor): Order
     {
@@ -136,6 +161,11 @@ class OrderService
             }
 
             $lockedOrder->statut = $nextStatus;
+
+            if ($currentStatus === OrderStatus::AValider && $nextStatus === OrderStatus::EnAttente) {
+                $lockedOrder->user_id = $actor->id;
+                $lockedOrder->validated_at = now();
+            }
 
             match ($nextStatus) {
                 OrderStatus::EnPreparation => $lockedOrder->preparation_started_at = now(),
@@ -178,6 +208,37 @@ class OrderService
                 $lockedTable->update(['statut' => 'libre']);
             }
         });
+    }
+
+    /**
+     * Crée la commande et ses lignes au prix de la base, puis marque la table comme occupée.
+     *
+     * @param  array<string, mixed>  $orderAttributes
+     * @param  array<int, array{menu_item_id: int, quantite: int, note?: string|null}>  $items
+     */
+    private function storeOrder(array $orderAttributes, array $items, ?RestaurantTable $table): Order
+    {
+        $pricedItems = $this->priceItems($items);
+        $order = Order::query()->create([
+            ...$orderAttributes,
+            'restaurant_table_id' => $table?->id,
+            'total' => MoneyAmount::fromCents($pricedItems['total_cents']),
+        ]);
+
+        foreach ($pricedItems['items'] as $item) {
+            $order->orderItems()->create($item);
+        }
+
+        if ($table !== null) {
+            $table->update(['statut' => 'occupee']);
+        }
+
+        return $order->load([
+            'restaurantTable',
+            'user',
+            'orderItems.menuItem',
+            'payments.caissier',
+        ]);
     }
 
     /**

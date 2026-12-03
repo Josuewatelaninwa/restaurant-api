@@ -20,12 +20,15 @@ class Order extends Model
         'user_id',
         'nom_client',
         'statut',
+        'origine',
         'total',
+        'validated_at',
     ];
 
     protected $casts = [
         'total' => 'decimal:2',
         'statut' => OrderStatus::class,
+        'validated_at' => 'datetime',
         'preparation_started_at' => 'datetime',
         'ready_at' => 'datetime',
         'served_at' => 'datetime',

@@ -586,4 +586,23 @@ class StatsControllerTest extends TestCase
             ]);
         }
     }
+
+    /**
+     * Ignore les commandes passées par QR code tant qu'un serveur ne les a pas validées.
+     */
+    public function test_summary_ignores_qr_orders_that_were_never_validated(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        Order::factory()->create(['statut' => 'en_attente']);
+        Order::factory()->awaitingValidation()->create();
+        Order::factory()->awaitingValidation()->create(['statut' => 'annulee']);
+
+        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/v1/stats/summary');
+
+        $response->assertOk()
+            ->assertJsonPath('data.nombre_commandes', 1)
+            ->assertJsonPath('data.commandes_par_statut.en_attente', 1)
+            ->assertJsonPath('data.commandes_par_statut.annulee', 0)
+            ->assertJsonMissingPath('data.commandes_par_statut.a_valider');
+    }
 }

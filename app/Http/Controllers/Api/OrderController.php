@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
 class OrderController extends Controller
 {
     /**
-     * Filtre les commandes, limite celles d'un serveur aux siennes et applique le tri demandé.
+     * Filtre les commandes, limite celles d'un serveur aux siennes et à celles à valider, et applique le tri demandé.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -94,7 +94,10 @@ class OrderController extends Controller
         $user = $request->user();
 
         if ($user->role === 'serveur') {
-            $orders->where('user_id', $user->id);
+            $orders->where(function (Builder $query) use ($user): void {
+                $query->where('user_id', $user->id)
+                    ->orWhere('statut', OrderStatus::AValider->value);
+            });
         }
 
         if ($statuses !== null) {
@@ -166,14 +169,18 @@ class OrderController extends Controller
     }
 
     /**
-     * Retourne une commande et refuse à un serveur l'accès à celle d'un autre serveur.
+     * Retourne une commande et refuse à un serveur l'accès à celle d'un autre serveur, sauf si elle attend une validation.
      */
     public function show(Request $request, Order $order): OrderResource
     {
         /** @var User $user */
         $user = $request->user();
 
-        if ($user->role === 'serveur' && $order->user_id !== $user->id) {
+        if (
+            $user->role === 'serveur'
+            && $order->user_id !== $user->id
+            && $order->statut !== OrderStatus::AValider
+        ) {
             abort(403, 'Vous ne pouvez consulter que vos propres commandes.');
         }
 
@@ -229,7 +236,7 @@ class OrderController extends Controller
     }
 
     /**
-     * Demande au service de valider puis d'appliquer une transition de statut.
+     * Applique une transition de statut. Passer une commande « a_valider » à « en_attente » la valide et l'attribue au serveur ; la passer à « annulee » la refuse.
      */
     public function updateStatus(
         UpdateOrderStatusRequest $request,

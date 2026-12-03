@@ -7,7 +7,9 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PdfController;
 use App\Http\Controllers\Api\RestaurantTableController;
+use App\Http\Controllers\Api\ServiceCallController;
 use App\Http\Controllers\Api\StatsController;
+use App\Http\Controllers\Api\TableQrCodeController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -52,8 +54,17 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/payments/summary', [PaymentController::class, 'summary'])->name('payments.summary');
         Route::get('/payments/{payment}', [PaymentController::class, 'show'])->name('payments.show');
     });
+    Route::get('/tables/qr-codes', [TableQrCodeController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('tables.qr-codes');
     Route::get('/tables', [RestaurantTableController::class, 'index'])->name('tables.index');
     Route::get('/tables/{table}', [RestaurantTableController::class, 'show'])->name('tables.show');
+
+    Route::middleware('role:serveur,caissier,admin')->group(function (): void {
+        Route::get('/service-calls', [ServiceCallController::class, 'index'])->name('service-calls.index');
+        Route::patch('/service-calls/{service_call}/handle', [ServiceCallController::class, 'handle'])
+            ->name('service-calls.handle');
+    });
 
     Route::middleware('role:admin')->group(function (): void {
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
@@ -73,6 +84,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->name('tables.update');
         Route::delete('/tables/{table}', [RestaurantTableController::class, 'destroy'])
             ->name('tables.destroy');
+        Route::get('/tables/{table}/qr-code', [TableQrCodeController::class, 'show'])
+            ->name('tables.qr-code.show');
+        Route::post('/tables/{table}/qr-code/regenerate', [TableQrCodeController::class, 'regenerate'])
+            ->name('tables.qr-code.regenerate');
 
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');

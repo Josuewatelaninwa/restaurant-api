@@ -1,7 +1,17 @@
 <?php
 
+use App\Http\Controllers\TableOrderingController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
+});
+
+Route::prefix('t/{table:qr_token}')->name('qr.')->group(function (): void {
+    Route::get('/', [TableOrderingController::class, 'show'])->name('show');
+
+    Route::middleware('throttle:table-qr')->group(function (): void {
+        Route::post('/commandes', [TableOrderingController::class, 'storeOrder'])->name('orders.store');
+        Route::post('/appels', [TableOrderingController::class, 'storeServiceCall'])->name('calls.store');
+    });
 });

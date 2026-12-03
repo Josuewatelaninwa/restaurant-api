@@ -12,7 +12,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class RestaurantTableResource extends JsonResource
 {
     /**
-     * Expose les informations publiques d'une table du restaurant.
+     * Expose les informations d'une table ; l'adresse de son QR code n'est visible que par l'administrateur.
      *
      * @return array<string, mixed>
      */
@@ -23,6 +23,10 @@ class RestaurantTableResource extends JsonResource
             'numero' => $this->numero,
             'capacite' => $this->capacite,
             'statut' => $this->statut,
+            'qr_url' => $this->when(
+                $request->user()?->role === 'admin',
+                fn (): string => $this->qrUrl(),
+            ),
         ];
     }
 }
