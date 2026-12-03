@@ -3,6 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
+use App\Events\OrderCreated;
+use App\Events\OrderDeleted;
+use App\Events\OrderStatusChanged;
+use App\Events\OrderUpdated;
 use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -10,6 +14,7 @@ use App\Models\Payment;
 use App\Models\RestaurantTable;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -807,5 +812,111 @@ class OrderControllerTest extends TestCase
         $response->assertForbidden()
             ->assertJsonPath('message', 'Votre rôle ne permet pas cette transition de statut.');
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'statut' => 'a_valider']);
+    }
+
+    /**
+     * Diffuse « commande.creee » sur le canal des commandes, avec la commande complète.
+     */
+    public function test_new_order_is_broadcast_on_the_orders_channel(): void
+    {
+        Event::fake([OrderCreated::class]);
+        $server = User::factory()->create(['role' => 'serveur']);
+        $menuItem = MenuItem::factory()->create(['prix' => '8.50']);
+
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
+            'type' => 'emporter',
+            'nom_client' => 'Camille Martin',
+            'items' => [[
+                'menu_item_id' => $menuItem->id,
+                'quantite' => 2,
+            ]],
+        ]);
+
+        $response->assertCreated();
+        Event::assertDispatched(OrderCreated::class, function (OrderCreated $event) use ($response, $server): bool {
+            $payload = $event->broadcastWith();
+
+            return $event->broadcastAs() === 'commande.creee'
+                && $event->broadcastOn()[0]->name === 'private-commandes'
+                && $payload['commande']['id'] === $response->json('data.id')
+                && $payload['commande']['statut'] === 'en_attente'
+                && $payload['commande']['serveur']['id'] === $server->id
+                && $payload['commande']['items'][0]['quantite'] === 2;
+        });
+    }
+
+    /**
+     * Diffuse « commande.statut-modifie » avec le nouveau statut et le statut précédent.
+     */
+    public function test_status_change_is_broadcast_with_the_previous_status(): void
+    {
+        Event::fake([OrderStatusChanged::class]);
+        $cook = User::factory()->create(['role' => 'cuisinier']);
+        $order = Order::factory()->create(['statut' => 'en_attente']);
+
+        $response = $this->withToken($this->tokenFor($cook))->patchJson(
+            '/api/v1/orders/'.$order->id.'/status',
+            ['statut' => 'en_preparation'],
+        );
+
+        $response->assertOk();
+        Event::assertDispatched(OrderStatusChanged::class, function (OrderStatusChanged $event) use ($order): bool {
+            $payload = $event->broadcastWith();
+
+            return $event->broadcastAs() === 'commande.statut-modifie'
+                && $event->broadcastOn()[0]->name === 'private-commandes'
+                && $payload['commande']['id'] === $order->id
+                && $payload['commande']['statut'] === 'en_preparation'
+                && $payload['ancien_statut'] === 'en_attente';
+        });
+    }
+
+    /**
+     * Diffuse « commande.modifiee » quand les articles d'une commande en attente sont remplacés.
+     */
+    public function test_item_replacement_is_broadcast_on_the_orders_channel(): void
+    {
+        Event::fake([OrderUpdated::class]);
+        $server = User::factory()->create(['role' => 'serveur']);
+        $newMenuItem = MenuItem::factory()->create(['prix' => '13.50']);
+        $order = Order::factory()->for($server)->create(['statut' => 'en_attente']);
+
+        $response = $this->withToken($this->tokenFor($server))->putJson('/api/v1/orders/'.$order->id, [
+            'items' => [[
+                'menu_item_id' => $newMenuItem->id,
+                'quantite' => 3,
+            ]],
+        ]);
+
+        $response->assertOk();
+        Event::assertDispatched(OrderUpdated::class, function (OrderUpdated $event) use ($order, $newMenuItem): bool {
+            $payload = $event->broadcastWith();
+
+            return $event->broadcastAs() === 'commande.modifiee'
+                && $payload['commande']['id'] === $order->id
+                && $payload['commande']['items'][0]['menu_item_id'] === $newMenuItem->id
+                && $payload['commande']['items'][0]['quantite'] === 3;
+        });
+    }
+
+    /**
+     * Diffuse « commande.supprimee » avec les identifiants de la commande supprimée.
+     */
+    public function test_deleted_order_is_broadcast_with_its_identifiers(): void
+    {
+        Event::fake([OrderDeleted::class]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = Order::factory()->create(['statut' => 'annulee']);
+
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/orders/'.$order->id);
+
+        $response->assertOk();
+        Event::assertDispatched(OrderDeleted::class, fn (OrderDeleted $event): bool => $event->broadcastAs() === 'commande.supprimee'
+            && $event->broadcastOn()[0]->name === 'private-commandes'
+            && $event->broadcastWith() === [
+                'commande_id' => $order->id,
+                'table_id' => null,
+                'statut' => 'annulee',
+            ]);
     }
 }
