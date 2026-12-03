@@ -5,19 +5,24 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\RestaurantTable;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class PdfReportService
 {
     /**
-     * Initialise le service avec le calcul des statistiques partagé.
+     * Initialise le service avec le calcul des statistiques et le dessin des QR codes partagés.
      */
-    public function __construct(private StatsService $statsService) {}
+    public function __construct(
+        private StatsService $statsService,
+        private TableQrCodeService $tableQrCodeService,
+    ) {}
 
     /**
      * Génère le reçu PDF d'une commande avec ses paiements et ses lignes.
@@ -191,6 +196,23 @@ class PdfReportService
         }
 
         return $totals;
+    }
+
+    /**
+     * Génère la feuille des QR codes des tables, prête à imprimer, six tables par page.
+     *
+     * @param  Collection<int, RestaurantTable>  $tables
+     */
+    public function tableQrCodes(Collection $tables): Response
+    {
+        return $this->download('pdf.table-qr-codes', [
+            'restaurant' => $this->restaurantInformation(),
+            'tables' => $tables->map(fn (RestaurantTable $table): array => [
+                'numero' => $table->numero,
+                'url' => $table->qrUrl(),
+                'qr_code' => 'data:image/svg+xml;base64,'.base64_encode($this->tableQrCodeService->svg($table)),
+            ])->all(),
+        ], 'qr-codes-tables.pdf');
     }
 
     /**

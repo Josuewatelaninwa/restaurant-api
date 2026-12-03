@@ -78,9 +78,17 @@ Quand le token est expiré ou révoqué, l'API répond `401` : l'application doi
 | Rôle | Peut notamment |
 |---|---|
 | `admin` | tout gérer : comptes du personnel, menu, tables, statistiques et rapports |
-| `serveur` | prendre ses commandes, les suivre et les marquer servies |
+| `serveur` | prendre ses commandes, valider celles passées par QR code, les suivre et les marquer servies |
 | `cuisinier` | faire avancer les commandes en cuisine et rendre un plat indisponible |
 | `caissier` | encaisser les commandes servies, consulter les paiements et le rapport de caisse |
+
+## QR codes des tables
+
+Chaque table a un QR code qui ouvre une page web publique : le client y consulte le menu, commande, appelle un serveur ou demande l'addition.
+
+- Une commande passée par QR code arrive avec le statut `a_valider`, sans serveur. Un serveur la valide avec `PATCH /orders/{order}/status` et `{"statut": "en_attente"}` : elle lui est attribuée et part en cuisine. Il la refuse avec `{"statut": "annulee"}`.
+- Les appels de serveur et les demandes d'addition se consultent avec `GET /service-calls` et se prennent en charge avec `PATCH /service-calls/{service_call}/handle`.
+- L'administrateur télécharge la feuille des QR codes à imprimer avec `GET /tables/qr-codes`.
 
 ## Codes d'erreur
 
@@ -95,7 +103,7 @@ Quand le token est expiré ou révoqué, l'API répond `401` : l'application doi
 
 ## Conventions
 
-- Les listes de plats, commandes, paiements et utilisateurs sont paginées (`data`, `links`, `meta`), avec le paramètre `per_page` (100 au maximum).
+- Les listes de plats, commandes, paiements, utilisateurs et appels sont paginées (`data`, `links`, `meta`), avec le paramètre `per_page` (100 au maximum).
 - Les montants sont des nombres décimaux, par exemple `12.5`.
 - Les dates sont au format ISO 8601, par exemple `2026-12-03T14:30:00.000000Z`.
 MARKDOWN,

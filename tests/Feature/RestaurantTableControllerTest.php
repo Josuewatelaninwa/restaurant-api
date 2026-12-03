@@ -199,4 +199,47 @@ class RestaurantTableControllerTest extends TestCase
         $response->assertOk()->assertJsonPath('message', 'Table supprimée.');
         $this->assertDatabaseMissing('restaurant_tables', ['id' => $table->id]);
     }
+
+    /**
+     * Montre à l'administrateur l'adresse ouverte par le QR code de la table, construite depuis APP_URL.
+     */
+    public function test_admin_sees_the_qr_url_of_a_table(): void
+    {
+        config(['app.url' => 'https://resto.test']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $table = RestaurantTable::factory()->create();
+
+        $response = $this->withToken($this->tokenFor($admin))->getJson('/api/v1/tables/'.$table->id);
+
+        $response->assertOk()->assertJsonPath('data.qr_url', 'https://resto.test/t/'.$table->qr_token);
+    }
+
+    /**
+     * Cache l'adresse du QR code au reste du personnel.
+     */
+    public function test_server_does_not_see_the_qr_url_of_a_table(): void
+    {
+        $server = User::factory()->create(['role' => 'serveur']);
+        $table = RestaurantTable::factory()->create();
+
+        $response = $this->withToken($this->tokenFor($server))->getJson('/api/v1/tables/'.$table->id);
+
+        $response->assertOk()->assertJsonMissingPath('data.qr_url');
+    }
+
+    /**
+     * Attribue un jeton de QR code unique à une table créée par l'administrateur.
+     */
+    public function test_table_created_by_the_admin_receives_a_qr_token(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->withToken($this->tokenFor($admin))->postJson('/api/v1/tables', [
+            'numero' => 42,
+            'capacite' => 4,
+        ]);
+
+        $response->assertCreated();
+        $this->assertSame(40, strlen((string) RestaurantTable::query()->where('numero', 42)->value('qr_token')));
+    }
 }

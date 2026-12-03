@@ -4,6 +4,7 @@ namespace App\Enums;
 
 enum OrderStatus: string
 {
+    case AValider = 'a_valider';
     case EnAttente = 'en_attente';
     case EnPreparation = 'en_preparation';
     case Prete = 'prete';
@@ -27,6 +28,10 @@ enum OrderStatus: string
     public function allowedRolesToTransitionTo(self $next): array
     {
         return match ($this) {
+            self::AValider => match ($next) {
+                self::EnAttente, self::Annulee => ['serveur', 'admin'],
+                default => [],
+            },
             self::EnAttente => match ($next) {
                 self::EnPreparation => ['cuisinier', 'admin'],
                 self::Annulee => ['serveur', 'admin'],
@@ -44,6 +49,22 @@ enum OrderStatus: string
             },
             self::Servie => $next === self::Annulee ? ['admin'] : [],
             self::Payee, self::Annulee => [],
+        };
+    }
+
+    /**
+     * Retourne le libellé du statut affiché au client sur la page de sa table.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::AValider => 'En attente de confirmation par un serveur',
+            self::EnAttente => 'Confirmée, bientôt en cuisine',
+            self::EnPreparation => 'En préparation',
+            self::Prete => 'Prête',
+            self::Servie => 'Servie',
+            self::Payee => 'Payée',
+            self::Annulee => 'Annulée',
         };
     }
 }

@@ -11,6 +11,9 @@ class StatsService
 {
     /**
      * Retourne les indicateurs globaux et leur variation sur la période précédente.
+     *
+     * Dans toutes les statistiques, une commande passée par QR code ne compte qu'une fois
+     * validée par un serveur (validated_at renseigné).
      */
     public function summary(CarbonImmutable $dateFrom, CarbonImmutable $dateTo): array
     {
@@ -84,6 +87,7 @@ class StatsService
             ->keyBy('jour');
         $ordersByDay = DB::table('orders')
             ->whereBetween('orders.created_at', [$start, $end])
+            ->whereNotNull('orders.validated_at')
             ->selectRaw($orderDayExpression.' AS jour')
             ->selectRaw('COUNT(*) AS nombre_commandes')
             ->groupByRaw($orderDayExpression)
@@ -130,6 +134,7 @@ class StatsService
             ->keyBy('heure');
         $ordersByHour = DB::table('orders')
             ->whereBetween('orders.created_at', [$start, $end])
+            ->whereNotNull('orders.validated_at')
             ->selectRaw($orderHourExpression.' AS heure')
             ->selectRaw('COUNT(*) AS nombre_commandes')
             ->groupByRaw($orderHourExpression)
@@ -166,6 +171,7 @@ class StatsService
             ->join('menu_items', 'menu_items.id', '=', 'order_items.menu_item_id')
             ->whereBetween('orders.created_at', [$start, $end])
             ->where('orders.statut', '<>', OrderStatus::Annulee->value)
+            ->whereNotNull('orders.validated_at')
             ->select('menu_items.id AS menu_item_id', 'menu_items.nom')
             ->selectRaw('SUM(order_items.quantite) AS quantite_totale')
             ->selectRaw(StatsDateExpression::orderItemsSumInCents().' AS montant_centimes')
@@ -206,6 +212,7 @@ class StatsService
         foreach (
             Order::query()
                 ->whereBetween('created_at', [$start, $end])
+                ->whereNotNull('validated_at')
                 ->select(['created_at', 'preparation_started_at', 'ready_at', 'served_at'])
                 ->cursor() as $order
         ) {
@@ -252,6 +259,7 @@ class StatsService
             ->join('users', 'users.id', '=', 'orders.user_id')
             ->where('users.role', 'serveur')
             ->whereBetween('orders.created_at', [$start, $end])
+            ->whereNotNull('orders.validated_at')
             ->select('users.id AS serveur_id', 'users.name AS nom')
             ->selectRaw(
                 'SUM(CASE WHEN orders.statut <> ? THEN 1 ELSE 0 END) AS nombre_commandes',
@@ -322,7 +330,9 @@ class StatsService
     }
 
     /**
-     * Retourne les six statuts avec leur nombre de commandes, y compris les zéros.
+     * Retourne les six statuts des commandes confirmées avec leur nombre, y compris les zéros.
+     *
+     * Le statut « à valider » est absent : une commande non validée n'entre pas dans les statistiques.
      *
      * @return array<string, int>
      */
@@ -331,12 +341,16 @@ class StatsService
         $counts = array_fill_keys(
             array_map(
                 static fn (OrderStatus $status): string => $status->value,
-                OrderStatus::cases(),
+                array_filter(
+                    OrderStatus::cases(),
+                    static fn (OrderStatus $status): bool => $status !== OrderStatus::AValider,
+                ),
             ),
             0,
         );
         $groupedOrders = DB::table('orders')
             ->whereBetween('orders.created_at', [$start, $end])
+            ->whereNotNull('orders.validated_at')
             ->select('orders.statut')
             ->selectRaw('COUNT(*) AS nombre_commandes')
             ->groupBy('orders.statut')
@@ -359,6 +373,7 @@ class StatsService
         $counts = ['sur_place' => 0, 'emporter' => 0];
         $groupedOrders = DB::table('orders')
             ->whereBetween('orders.created_at', [$start, $end])
+            ->whereNotNull('orders.validated_at')
             ->select('orders.type')
             ->selectRaw('COUNT(*) AS nombre_commandes')
             ->groupBy('orders.type')

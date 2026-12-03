@@ -670,4 +670,142 @@ class OrderControllerTest extends TestCase
         $response->assertForbidden()->assertJsonPath('message', 'Accès interdit.');
         $this->assertModelExists($order);
     }
+
+    /**
+     * Confirme dès sa création une commande prise par un serveur, avec l'origine « serveur ».
+     */
+    public function test_server_order_is_confirmed_as_soon_as_it_is_created(): void
+    {
+        $this->freezeSecond();
+        $server = User::factory()->create(['role' => 'serveur']);
+        $menuItem = MenuItem::factory()->create(['prix' => '8.50']);
+
+        $response = $this->withToken($this->tokenFor($server))->postJson('/api/v1/orders', [
+            'type' => 'emporter',
+            'nom_client' => 'Camille Martin',
+            'items' => [[
+                'menu_item_id' => $menuItem->id,
+                'quantite' => 1,
+            ]],
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.origine', 'serveur');
+        $this->assertDatabaseHas('orders', [
+            'id' => $response->json('data.id'),
+            'origine' => 'serveur',
+            'validated_at' => now()->toDateTimeString(),
+        ]);
+    }
+
+    /**
+     * Montre à un serveur ses commandes et toutes les commandes passées par QR code qui attendent une validation.
+     */
+    public function test_server_sees_and_opens_qr_orders_awaiting_validation(): void
+    {
+        $server = User::factory()->create(['role' => 'serveur']);
+        $ownOrder = Order::factory()->for($server)->create();
+        Order::factory()->create();
+        $qrOrder = Order::factory()->awaitingValidation()->create();
+        $token = $this->tokenFor($server);
+
+        $indexResponse = $this->withToken($token)->getJson('/api/v1/orders?direction=asc');
+        $showResponse = $this->withToken($token)->getJson('/api/v1/orders/'.$qrOrder->id);
+
+        $indexResponse->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $ownOrder->id)
+            ->assertJsonPath('data.1.id', $qrOrder->id);
+        $showResponse->assertOk()
+            ->assertJsonPath('data.statut', 'a_valider')
+            ->assertJsonPath('data.origine', 'qr')
+            ->assertJsonPath('data.serveur', null);
+    }
+
+    /**
+     * Attribue la commande QR au serveur qui la valide et l'envoie en cuisine.
+     */
+    public function test_server_validation_assigns_the_qr_order_and_sends_it_to_the_kitchen(): void
+    {
+        $this->freezeSecond();
+        $server = User::factory()->create(['role' => 'serveur']);
+        $order = Order::factory()->awaitingValidation()->create();
+
+        $response = $this->withToken($this->tokenFor($server))->patchJson(
+            '/api/v1/orders/'.$order->id.'/status',
+            ['statut' => 'en_attente'],
+        );
+
+        $response->assertOk()
+            ->assertJsonPath('data.statut', 'en_attente')
+            ->assertJsonPath('data.serveur.id', $server->id);
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'statut' => 'en_attente',
+            'user_id' => $server->id,
+            'validated_at' => now()->toDateTimeString(),
+        ]);
+    }
+
+    /**
+     * Refuse avec 422 la validation d'une commande QR déjà validée, sans changer son serveur.
+     */
+    public function test_validating_an_already_validated_qr_order_returns_422(): void
+    {
+        $firstServer = User::factory()->create(['role' => 'serveur']);
+        $secondServer = User::factory()->create(['role' => 'serveur']);
+        $order = Order::factory()->for($firstServer)->create([
+            'origine' => 'qr',
+            'statut' => 'en_attente',
+        ]);
+
+        $response = $this->withToken($this->tokenFor($secondServer))->patchJson(
+            '/api/v1/orders/'.$order->id.'/status',
+            ['statut' => 'en_attente'],
+        );
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['statut']);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'user_id' => $firstServer->id]);
+    }
+
+    /**
+     * Refuse une commande QR : elle est annulée sans serveur et la table est libérée.
+     */
+    public function test_server_refusal_cancels_the_qr_order_and_releases_the_table(): void
+    {
+        $server = User::factory()->create(['role' => 'serveur']);
+        $table = RestaurantTable::factory()->create(['statut' => 'occupee']);
+        $order = Order::factory()->awaitingValidation()->create(['restaurant_table_id' => $table->id]);
+
+        $response = $this->withToken($this->tokenFor($server))->patchJson(
+            '/api/v1/orders/'.$order->id.'/status',
+            ['statut' => 'annulee'],
+        );
+
+        $response->assertOk()->assertJsonPath('data.statut', 'annulee');
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'statut' => 'annulee',
+            'user_id' => null,
+            'validated_at' => null,
+        ]);
+        $this->assertDatabaseHas('restaurant_tables', ['id' => $table->id, 'statut' => 'libre']);
+    }
+
+    /**
+     * Interdit au cuisinier de valider une commande passée par QR code.
+     */
+    public function test_cook_cannot_validate_a_qr_order_and_receives_403(): void
+    {
+        $cook = User::factory()->create(['role' => 'cuisinier']);
+        $order = Order::factory()->awaitingValidation()->create();
+
+        $response = $this->withToken($this->tokenFor($cook))->patchJson(
+            '/api/v1/orders/'.$order->id.'/status',
+            ['statut' => 'en_attente'],
+        );
+
+        $response->assertForbidden()
+            ->assertJsonPath('message', 'Votre rôle ne permet pas cette transition de statut.');
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'statut' => 'a_valider']);
+    }
 }
