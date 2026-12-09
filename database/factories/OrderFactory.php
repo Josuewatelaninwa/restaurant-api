@@ -39,6 +39,7 @@ class OrderFactory extends Factory
         return $this->state(fn (array $attributes): array => [
             'type' => 'sur_place',
             'restaurant_table_id' => RestaurantTable::factory(),
+            'qr_table_id' => fn (array $attributes): mixed => $attributes['restaurant_table_id'],
             'user_id' => null,
             'statut' => 'a_valider',
             'origine' => 'qr',

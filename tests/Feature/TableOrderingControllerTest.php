@@ -9,6 +9,7 @@ use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\RestaurantTable;
 use App\Models\ServiceCall;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
@@ -129,6 +130,7 @@ class TableOrderingControllerTest extends TestCase
 
         $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
             'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
         ]);
 
         $response->assertRedirect($this->pageUrl($table))
@@ -164,6 +166,7 @@ class TableOrderingControllerTest extends TestCase
 
         $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
             'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
         ]);
 
         $response->assertRedirect($this->pageUrl($table))
@@ -251,6 +254,7 @@ class TableOrderingControllerTest extends TestCase
 
         $this->post($this->pageUrl($table).'/commandes', [
             'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
         ]);
 
         Event::assertDispatched(OrderCreated::class, function (OrderCreated $event): bool {
@@ -297,5 +301,294 @@ class TableOrderingControllerTest extends TestCase
         $this->post($this->pageUrl($table).'/appels', ['type' => 'serveur']);
 
         Event::assertNotDispatched(ServiceCallRequested::class);
+    }
+
+    /**
+     * Affiche les logos Furaha clair et sombre, le champ du nom et des boutons + et − à la place du champ numérique.
+     */
+    public function test_menu_page_shows_the_furaha_logo_and_quantity_buttons(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        MenuItem::factory()->create(['nom' => 'Burger maison']);
+
+        $response = $this->get($this->pageUrl($table));
+
+        $response->assertOk()
+            ->assertSee('brand/furaha-logo-compact-couleur-fond-clair.svg')
+            ->assertSee('brand/furaha-logo-compact-couleur-fond-sombre.svg')
+            ->assertSee('alt="Furaha Restaurant"', false)
+            ->assertSee('Votre nom')
+            ->assertSee('aria-label="Ajouter un Burger maison"', false)
+            ->assertSee('aria-label="Retirer un Burger maison"', false)
+            ->assertDontSee('type="number"', false)
+            ->assertDontSee('#b4441c', false);
+    }
+
+    /**
+     * Enregistre une commande sur place par QR code : elle occupe la table et garde la table d'origine.
+     */
+    public function test_customer_on_site_order_occupies_the_table(): void
+    {
+        $table = RestaurantTable::factory()->create(['statut' => 'libre']);
+        $menuItem = MenuItem::factory()->create();
+
+        $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
+            'type' => 'sur_place',
+        ]);
+
+        $response->assertRedirect($this->pageUrl($table))->assertSessionHasNoErrors();
+        $order = Order::query()->sole();
+        $this->assertSame('sur_place', $order->type);
+        $this->assertSame($table->id, $order->restaurant_table_id);
+        $this->assertSame($table->id, $order->qr_table_id);
+        $this->assertDatabaseHas('restaurant_tables', ['id' => $table->id, 'statut' => 'occupee']);
+    }
+
+    /**
+     * Enregistre une commande à emporter par QR code, à valider, avec le nom du client, sans occuper la table.
+     */
+    public function test_customer_takeaway_order_does_not_occupy_the_table(): void
+    {
+        $table = RestaurantTable::factory()->create(['statut' => 'libre']);
+        $menuItem = MenuItem::factory()->create(['prix' => '4.00']);
+
+        $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$menuItem->id => 2],
+            'nom_client' => 'Awa',
+            'type' => 'emporter',
+        ]);
+
+        $response->assertRedirect($this->pageUrl($table))
+            ->assertSessionHas('status', 'Votre commande a été envoyée. Un serveur va la confirmer avant de la transmettre en cuisine.');
+        $order = Order::query()->sole();
+        $this->assertSame('emporter', $order->type);
+        $this->assertSame('qr', $order->origine);
+        $this->assertSame('a_valider', $order->statut->value);
+        $this->assertSame('Awa', $order->nom_client);
+        $this->assertNull($order->user_id);
+        $this->assertNull($order->restaurant_table_id);
+        $this->assertSame($table->id, $order->qr_table_id);
+        $this->assertSame('8.00', $order->total);
+        $this->assertDatabaseHas('restaurant_tables', ['id' => $table->id, 'statut' => 'libre']);
+    }
+
+    /**
+     * Refuse un type de commande inconnu avec un message en français.
+     */
+    public function test_unknown_order_type_is_rejected(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        $menuItem = MenuItem::factory()->create();
+
+        $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
+            'type' => 'livraison',
+        ]);
+
+        $response->assertRedirect($this->pageUrl($table))
+            ->assertSessionHasErrors(['type' => 'Le type de commande doit être « sur place » ou « à emporter ».']);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    /**
+     * Exige le nom du client, même si le champ ne contient que des espaces.
+     */
+    public function test_customer_order_without_a_name_is_rejected(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        $menuItem = MenuItem::factory()->create();
+
+        $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$menuItem->id => 1],
+            'nom_client' => '   ',
+        ]);
+
+        $response->assertRedirect($this->pageUrl($table))
+            ->assertSessionHasErrors(['nom_client' => 'Indiquez votre nom pour que le serveur retrouve votre commande.']);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    /**
+     * Refuse une quantité négative.
+     */
+    public function test_customer_order_with_a_negative_quantity_is_rejected(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        $menuItem = MenuItem::factory()->create();
+
+        $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$menuItem->id => -1],
+            'nom_client' => 'Awa',
+        ]);
+
+        $response->assertRedirect($this->pageUrl($table))
+            ->assertSessionHasErrors(['quantites.'.$menuItem->id => 'Une quantité ne peut pas être négative.']);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    /**
+     * Ignore les plats laissés à zéro : seules les quantités de 1 à 20 deviennent des lignes de commande.
+     */
+    public function test_items_left_at_zero_are_not_ordered(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        $chosenItem = MenuItem::factory()->create();
+        $skippedItem = MenuItem::factory()->create();
+
+        $this->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$chosenItem->id => 3, $skippedItem->id => 0],
+            'nom_client' => 'Awa',
+        ]);
+
+        $order = Order::query()->sole();
+        $this->assertSame([$chosenItem->id], $order->orderItems()->pluck('menu_item_id')->all());
+    }
+
+    /**
+     * Compte les commandes à emporter passées depuis le QR code dans la limite des commandes à valider de la table.
+     */
+    public function test_takeaway_qr_orders_count_towards_the_table_limit(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        Order::factory()->awaitingValidation()->count(3)->create([
+            'type' => 'emporter',
+            'restaurant_table_id' => null,
+            'qr_table_id' => $table->id,
+        ]);
+        $menuItem = MenuItem::factory()->create();
+
+        $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
+            'type' => 'emporter',
+        ]);
+
+        $response->assertRedirect($this->pageUrl($table))
+            ->assertSessionHasErrors(['quantites' => 'Vous avez déjà 3 commandes en attente de confirmation. Un serveur va passer les confirmer.']);
+        $this->assertDatabaseCount('orders', 3);
+    }
+
+    /**
+     * Montre au client les commandes à emporter passées depuis le QR code de sa table, pas celles d'une autre table.
+     */
+    public function test_menu_page_lists_takeaway_orders_placed_from_the_table(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        $takeawayOrder = Order::factory()->awaitingValidation()->create([
+            'type' => 'emporter',
+            'restaurant_table_id' => null,
+            'qr_table_id' => $table->id,
+            'nom_client' => 'Awa',
+        ]);
+        $otherTableOrder = Order::factory()->awaitingValidation()->create();
+
+        $response = $this->get($this->pageUrl($table));
+
+        $response->assertOk()
+            ->assertSee('Commande n° '.$takeawayOrder->id)
+            ->assertSee('À emporter · Awa')
+            ->assertDontSee('Commande n° '.$otherTableOrder->id);
+    }
+
+    /**
+     * Limite à dix par minute les commandes envoyées par un même appareil depuis le QR code d'une table.
+     */
+    public function test_customer_orders_return_429_after_10_per_minute(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        $menuItem = MenuItem::factory()->create();
+        $payload = [
+            'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
+            'type' => 'emporter',
+        ];
+
+        for ($attempt = 1; $attempt <= 10; $attempt++) {
+            $this->post($this->pageUrl($table).'/commandes', $payload)->assertRedirect();
+        }
+
+        $response = $this->post($this->pageUrl($table).'/commandes', $payload);
+
+        $response->assertTooManyRequests();
+    }
+
+    /**
+     * Présente au serveur une commande QR à emporter comme une commande à emporter ordinaire, qu'il peut valider.
+     */
+    public function test_waiter_sees_and_validates_a_takeaway_qr_order(): void
+    {
+        $table = RestaurantTable::factory()->create(['statut' => 'libre']);
+        $menuItem = MenuItem::factory()->create();
+        $waiter = User::factory()->create(['role' => 'serveur']);
+        $token = $waiter->createToken('test')->plainTextToken;
+        $this->post($this->pageUrl($table).'/commandes', [
+            'quantites' => [$menuItem->id => 1],
+            'nom_client' => 'Awa',
+            'type' => 'emporter',
+        ]);
+        $order = Order::query()->sole();
+
+        $this->withToken($token)->getJson('/api/v1/orders?statut=a_valider')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $order->id)
+            ->assertJsonPath('data.0.type', 'emporter')
+            ->assertJsonPath('data.0.origine', 'qr')
+            ->assertJsonPath('data.0.nom_client', 'Awa')
+            ->assertJsonPath('data.0.table', null)
+            ->assertJsonPath('data.0.serveur', null);
+
+        $this->withToken($token)->patchJson('/api/v1/orders/'.$order->id.'/status', ['statut' => 'en_attente'])
+            ->assertOk()
+            ->assertJsonPath('data.statut', 'en_attente')
+            ->assertJsonPath('data.serveur.id', $waiter->id);
+        $this->assertDatabaseHas('restaurant_tables', ['id' => $table->id, 'statut' => 'libre']);
+    }
+
+    /**
+     * Sans JavaScript, le bouton + recharge la page avec le panier, le nom et le type conservés, sans rien enregistrer.
+     */
+    public function test_plus_button_without_javascript_keeps_the_cart_name_and_type(): void
+    {
+        config(['restaurant.currency' => 'XAF']);
+        $table = RestaurantTable::factory()->create();
+        $burger = MenuItem::factory()->create(['nom' => 'Burger maison', 'prix' => '12.50']);
+
+        $response = $this->from($this->pageUrl($table))->post($this->pageUrl($table).'/panier', [
+            'quantites' => [$burger->id => 1],
+            'nom_client' => 'Awa',
+            'type' => 'emporter',
+            'ajuster' => $burger->id.':plus',
+        ]);
+
+        $response->assertRedirect($this->pageUrl($table).'#plat-'.$burger->id)
+            ->assertSessionHasInput('quantites', [$burger->id => 2])
+            ->assertSessionHasInput('nom_client', 'Awa')
+            ->assertSessionHasInput('type', 'emporter');
+        $this->assertDatabaseCount('orders', 0);
+
+        $this->get($this->pageUrl($table))
+            ->assertOk()
+            ->assertSee('2 articles · 25,00 XAF')
+            ->assertSee('value="Awa"', false);
+    }
+
+    /**
+     * Sans JavaScript, les quantités restent entre 0 et 20 : + s'arrête à 20 et − retire le plat à 0.
+     */
+    public function test_cart_quantities_stay_between_0_and_20_without_javascript(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        $burger = MenuItem::factory()->create();
+        $juice = MenuItem::factory()->create();
+        $cart = [$burger->id => 20, $juice->id => 1];
+
+        $this->post($this->pageUrl($table).'/panier', ['quantites' => $cart, 'ajuster' => $burger->id.':plus'])
+            ->assertSessionHasInput('quantites', [$burger->id => 20, $juice->id => 1]);
+
+        $this->post($this->pageUrl($table).'/panier', ['quantites' => $cart, 'ajuster' => $juice->id.':moins'])
+            ->assertSessionHasInput('quantites', [$burger->id => 20]);
     }
 }

@@ -5,6 +5,8 @@ namespace App\Http\Requests;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Validator;
 
 class StoreTableOrderRequest extends FormRequest
@@ -18,17 +20,27 @@ class StoreTableOrderRequest extends FormRequest
     }
 
     /**
-     * Définit les règles des quantités choisies, indexées par identifiant de plat.
+     * Définit les règles des quantités choisies, indexées par identifiant de plat, du nom
+     * du client et du type de commande. Une quantité à 0 signifie « plat non choisi ».
      *
-     * @return array<string, array<int, string|ValidationRule>>
+     * @return array<string, array<int, string|ValidationRule|In>>
      */
     public function rules(): array
     {
         return [
             'quantites' => ['required', 'array', 'max:100'],
             'quantites.*' => ['nullable', 'integer', 'min:0', 'max:20'],
-            'nom_client' => ['nullable', 'string', 'max:100'],
+            'nom_client' => ['required', 'string', 'max:100'],
+            'type' => ['nullable', 'string', Rule::in(['sur_place', 'emporter'])],
         ];
+    }
+
+    /**
+     * Retourne le type de commande choisi, « sur place » s'il n'a pas été envoyé.
+     */
+    public function orderType(): string
+    {
+        return $this->validated('type') ?? 'sur_place';
     }
 
     /**
@@ -40,7 +52,7 @@ class StoreTableOrderRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty()) {
+                if ($validator->errors()->hasAny(['quantites', 'quantites.*'])) {
                     return;
                 }
 
@@ -94,8 +106,11 @@ class StoreTableOrderRequest extends FormRequest
             'quantites.*.integer' => 'Chaque quantité doit être un nombre entier.',
             'quantites.*.min' => 'Une quantité ne peut pas être négative.',
             'quantites.*.max' => 'Vous pouvez commander au maximum 20 fois le même plat.',
-            'nom_client.string' => 'Le prénom doit être une chaîne de caractères.',
-            'nom_client.max' => 'Le prénom ne peut pas dépasser 100 caractères.',
+            'nom_client.required' => 'Indiquez votre nom pour que le serveur retrouve votre commande.',
+            'nom_client.string' => 'Le nom doit être une chaîne de caractères.',
+            'nom_client.max' => 'Le nom ne peut pas dépasser 100 caractères.',
+            'type.string' => 'Le type de commande est invalide.',
+            'type.in' => 'Le type de commande doit être « sur place » ou « à emporter ».',
         ];
     }
 }
