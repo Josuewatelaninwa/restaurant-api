@@ -36,6 +36,23 @@ class TableQrCodeControllerTest extends TestCase
     }
 
     /**
+     * Garde six tables par page malgré le logo de l'en-tête : la septième ouvre une deuxième page.
+     */
+    public function test_qr_code_sheet_keeps_six_tables_per_page_with_the_logo_header(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $token = $this->tokenFor($admin);
+        RestaurantTable::factory()->count(6)->create();
+
+        $sixTablesSheet = (string) $this->withToken($token)->get('/api/v1/tables/qr-codes')->assertOk()->getContent();
+        RestaurantTable::factory()->create();
+        $sevenTablesSheet = (string) $this->withToken($token)->get('/api/v1/tables/qr-codes')->assertOk()->getContent();
+
+        $this->assertSame(1, preg_match_all('/\/Type \/Page\s/', $sixTablesSheet));
+        $this->assertSame(2, preg_match_all('/\/Type \/Page\s/', $sevenTablesSheet));
+    }
+
+    /**
      * Retourne l'image SVG du QR code d'une table.
      */
     public function test_admin_gets_the_svg_qr_code_of_a_table(): void

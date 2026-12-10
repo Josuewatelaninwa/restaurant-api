@@ -5,7 +5,7 @@
             <th>Caissier</th>
             <th>Mode</th>
             <th class="amount">Montant</th>
-            <th>Date</th>
+            <th class="amount">Date</th>
         </tr>
     </thead>
     <tbody>
@@ -15,11 +15,11 @@
                 <td>{{ $payment['caissier'] }}</td>
                 <td>{{ $payment['mode_label'] }}</td>
                 <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($payment['montant']) }}</td>
-                <td>{{ $payment['paid_at'] }}</td>
+                <td class="amount">{{ $payment['paid_at'] }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="5">Aucun paiement pour cette période.</td>
+                <td class="empty" colspan="5">Aucun paiement pour cette période.</td>
             </tr>
         @endforelse
     </tbody>

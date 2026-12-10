@@ -15,6 +15,7 @@ class Payment extends Model
     protected $fillable = [
         'order_id',
         'montant',
+        'montant_recu',
         'mode',
         'caissier_id',
         'paid_at',
@@ -22,6 +23,7 @@ class Payment extends Model
 
     protected $casts = [
         'montant' => 'decimal:2',
+        'montant_recu' => 'decimal:2',
         'paid_at' => 'datetime',
     ];
 

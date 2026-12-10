@@ -13,6 +13,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Factures
+    |--------------------------------------------------------------------------
+    |
+    | Mentions légales imprimées en bas de chaque facture, par exemple les
+    | numéros RCCM, Id. Nat. et NIF du restaurant. Laisser vide pour ne rien
+    | afficher.
+    |
+    */
+
+    'invoice_legal_mentions' => env('RESTAURANT_INVOICE_LEGAL_MENTIONS'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Réservations
     |--------------------------------------------------------------------------
     |
