@@ -74,8 +74,8 @@
                 <tr>
                     <td>{{ $item['nom'] }}</td>
                     <td class="amount">{{ $item['quantite'] }}</td>
-                    <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($item['prix_unitaire']) }}</td>
-                    <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($item['sous_total']) }}</td>
+                    <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($item['prix_unitaire'], $currency) }}</td>
+                    <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($item['sous_total'], $currency) }}</td>
                 </tr>
             @empty
                 <tr>
@@ -92,11 +92,11 @@
                 <table class="totals">
                     <tr>
                         <td>Sous-total</td>
-                        <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($order['sous_total']) }}</td>
+                        <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($order['sous_total'], $currency) }}</td>
                     </tr>
                     <tr class="grand">
                         <td>Total</td>
-                        <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($order['total']) }}</td>
+                        <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($order['total'], $currency) }}</td>
                     </tr>
                 </table>
                 <p class="paid-status">Payée</p>
@@ -118,7 +118,7 @@
                 <tr>
                     <td>{{ $payment['mode_label'] }}</td>
                     <td class="amount">{{ $payment['paid_at'] }}</td>
-                    <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($payment['montant']) }}</td>
+                    <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($payment['montant'], $currency) }}</td>
                 </tr>
             @empty
                 <tr>

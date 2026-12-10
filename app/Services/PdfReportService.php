@@ -70,26 +70,75 @@ class PdfReportService
     }
 
     /**
-     * Génère la facture A4 d'une commande payée, avec son numéro définitif.
+     * Génère la facture A4 uniquement à partir de sa copie figée.
+     *
+     * Renommer un plat, changer un prix ou les coordonnées du restaurant ne change donc
+     * plus une facture déjà émise. Seul le logo vient du fichier de marque actuel.
      */
-    public function invoice(Order $order, Invoice $invoice): Response
+    public function invoice(Invoice $invoice): Response
     {
-        $this->loadOrderDocumentRelations($order);
-        $payments = $this->paymentDocumentData($order);
-        $lastPayment = $order->payments->sortBy('paid_at')->last();
+        $content = $invoice->contenu;
+
+        if (! is_array($content)) {
+            throw new RuntimeException('La facture '.$invoice->numero.' n’a pas de copie figée.');
+        }
 
         return $this->downloadA4('pdf.invoice', [
-            'restaurant' => $this->restaurantInformation(self::COLOR_LOGO),
+            'restaurant' => [
+                ...$content['restaurant'],
+                'logo' => $this->logoDataUri(self::COLOR_LOGO),
+            ],
+            'invoice' => $content['invoice'],
+            'order' => $content['order'],
+            'payments' => $content['payments'],
+            'currency' => $content['currency'],
+            'legal_mentions' => $content['legal_mentions'],
+        ], 'facture-'.$invoice->numero.'.pdf');
+    }
+
+    /**
+     * Prépare la copie figée de tout ce que la facture affiche, à enregistrer à sa première génération.
+     *
+     * Les dates et les noms sont copiés tels qu'ils seront imprimés ; les montants sont des chaînes
+     * à deux décimales, calculées en centimes à partir des lignes de la commande.
+     *
+     * @return array{
+     *     version: int,
+     *     invoice: array{numero: string, issued_at: string, paid_at: string|null},
+     *     restaurant: array{name: string, address: string, phone: string},
+     *     order: array<string, mixed>,
+     *     payments: list<array{mode_label: string, montant: string, paid_at: string}>,
+     *     currency: string,
+     *     legal_mentions: string|null
+     * }
+     */
+    public function invoiceContent(Order $order, string $number, DateTimeInterface $issuedAt): array
+    {
+        $this->loadOrderDocumentRelations($order);
+        $lastPayment = $order->payments->sortBy('paid_at')->last();
+        $legalMentions = config('restaurant.invoice_legal_mentions');
+
+        return [
+            'version' => 1,
             'invoice' => [
-                'numero' => $invoice->numero,
-                'issued_at' => $this->formatDay($invoice->issued_at),
+                'numero' => $number,
+                'issued_at' => $this->formatDay($issuedAt),
                 'paid_at' => $lastPayment instanceof Payment ? $this->formatDate($lastPayment->paid_at) : null,
             ],
+            'restaurant' => [
+                'name' => (string) config('restaurant.name'),
+                'address' => (string) config('restaurant.address'),
+                'phone' => (string) config('restaurant.phone'),
+            ],
             'order' => $this->orderDocumentData($order),
-            'payments' => $payments,
+            'payments' => array_map(fn (array $payment): array => [
+                'mode_label' => $payment['mode_label'],
+                'montant' => $payment['montant'],
+                'paid_at' => $payment['paid_at'],
+            ], $this->paymentDocumentData($order)),
             'currency' => (string) config('restaurant.currency'),
-            'legal_mentions' => config('restaurant.invoice_legal_mentions'),
-        ], 'facture-'.$invoice->numero.'.pdf');
+            'legal_mentions' => is_string($legalMentions) && $legalMentions !== '' ? $legalMentions : null,
+        ];
     }
 
     /**

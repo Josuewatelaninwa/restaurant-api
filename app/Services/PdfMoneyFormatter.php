@@ -5,11 +5,13 @@ namespace App\Services;
 class PdfMoneyFormatter
 {
     /**
-     * Formate un montant pour les documents PDF avec la devise configurée.
+     * Formate un montant pour les documents PDF avec la devise indiquée, ou à défaut la devise configurée.
+     *
+     * Une facture figée passe sa propre devise, enregistrée le jour de son émission.
      */
-    public static function format(string|int|float $amount): string
+    public static function format(string|int|float $amount, ?string $currency = null): string
     {
-        return self::amount($amount).' '.(string) config('restaurant.currency');
+        return self::amount($amount).' '.($currency ?? (string) config('restaurant.currency'));
     }
 
     /**

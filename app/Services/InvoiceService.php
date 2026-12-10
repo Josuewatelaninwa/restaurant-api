@@ -14,9 +14,15 @@ class InvoiceService
     private const NUMBER_PREFIX = 'FAC';
 
     /**
-     * Retourne la facture de la commande, en lui attribuant un numéro à la première génération.
+     * Construit le service avec la préparation des documents PDF, qui fournit la copie figée.
+     */
+    public function __construct(private PdfReportService $pdfReportService) {}
+
+    /**
+     * Retourne la facture de la commande, en l'émettant à la première génération.
      *
-     * Les générations suivantes retrouvent la même facture : son numéro et sa date ne changent plus.
+     * L'émission attribue le numéro et enregistre la copie figée de tout ce que la facture affiche ;
+     * les générations suivantes retrouvent cette facture telle quelle.
      * Le compteur de l'année est verrouillé pendant l'attribution, si bien que deux factures émises
      * au même moment reçoivent deux numéros différents. En cas de blocage mutuel entre deux
      * transactions (premier numéro d'une année), la transaction est rejouée.
@@ -25,7 +31,7 @@ class InvoiceService
     {
         $existingInvoice = $order->invoice()->first();
 
-        if ($existingInvoice instanceof Invoice) {
+        if ($existingInvoice instanceof Invoice && $existingInvoice->contenu !== null) {
             return $existingInvoice;
         }
 
@@ -38,18 +44,34 @@ class InvoiceService
             $invoice = $lockedOrder->invoice()->first();
 
             if ($invoice instanceof Invoice) {
-                return $invoice;
+                return $this->freezeOlderInvoice($invoice, $lockedOrder);
             }
 
             $issuedAt = now();
             $year = $issuedAt->year;
-            $number = $this->nextNumber($year);
+            $number = sprintf('%s-%d-%06d', self::NUMBER_PREFIX, $year, $this->nextNumber($year));
 
             return $lockedOrder->invoice()->create([
-                'numero' => sprintf('%s-%d-%06d', self::NUMBER_PREFIX, $year, $number),
+                'numero' => $number,
                 'issued_at' => $issuedAt,
+                'contenu' => $this->pdfReportService->invoiceContent($lockedOrder, $number, $issuedAt),
             ]);
         }, 3);
+    }
+
+    /**
+     * Enregistre, une seule fois, la copie figée d'une facture émise avant l'existence de cette copie.
+     *
+     * Le numéro et la date d'émission d'origine sont conservés.
+     */
+    private function freezeOlderInvoice(Invoice $invoice, Order $order): Invoice
+    {
+        if ($invoice->contenu === null) {
+            $invoice->contenu = $this->pdfReportService->invoiceContent($order, $invoice->numero, $invoice->issued_at);
+            $invoice->save();
+        }
+
+        return $invoice;
     }
 
     /**

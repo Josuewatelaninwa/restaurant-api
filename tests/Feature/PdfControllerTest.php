@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
 use Illuminate\View\View as BladeView;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -63,6 +64,20 @@ class PdfControllerTest extends TestCase
             'rapport journalier' => ['daily'],
             'rapport de caisse' => ['cash'],
             'feuille des QR codes' => ['qr-codes'],
+        ];
+    }
+
+    /**
+     * Fournit des tentatives de modification d'une facture déjà émise.
+     *
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function issuedInvoiceChanges(): array
+    {
+        return [
+            'numéro' => [['numero' => 'FAC-2026-999999']],
+            'date d’émission' => [['issued_at' => '2027-01-01 00:00:00']],
+            'copie figée' => [['contenu' => ['version' => 1]]],
         ];
     }
 
@@ -937,5 +952,195 @@ class PdfControllerTest extends TestCase
         $this->assertStringContainsString('Rapport de caisse', $cashHtml);
         $this->assertStringContainsString('Du 30/11/2026 00:00 au 01/12/2026 23:59', $cashHtml);
         $this->assertStringContainsString('Édité le 01/12/2026 16:00', $cashHtml);
+    }
+
+    /**
+     * Garde une facture émise identique quand un plat, le client, le serveur ou le restaurant changent ensuite.
+     */
+    public function test_issued_invoice_does_not_change_when_a_dish_or_the_restaurant_changes(): void
+    {
+        $this->configureRestaurant();
+        config(['restaurant.invoice_legal_mentions' => 'RCCM : ANCIEN']);
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines(['nom_client' => 'Awa'], [['Poulet braisé', 2, '12.00']]);
+        Payment::factory()->for($order)->create(['caissier_id' => $cashier->id, 'mode' => 'carte', 'montant' => '24.00']);
+        $serverName = $order->user->name;
+        $invoiceData = $this->captureViewData('pdf.invoice');
+        $token = $this->tokenFor($cashier);
+
+        $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+        $firstInvoiceData = $invoiceData->getArrayCopy();
+
+        MenuItem::query()->update(['nom' => 'Poulet rôti', 'prix' => '99.00']);
+        $order->user->update(['name' => 'Serveur renommé']);
+        $order->update(['nom_client' => 'Client modifié']);
+        config([
+            'restaurant.name' => 'Nouveau Nom',
+            'restaurant.address' => 'Nouvelle adresse',
+            'restaurant.phone' => '0999999999',
+            'restaurant.currency' => 'USD',
+            'restaurant.invoice_legal_mentions' => 'RCCM : NOUVEAU',
+        ]);
+        $this->travel(40)->days();
+
+        $secondResponse = $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice');
+
+        $this->assertPdfDownload($secondResponse, 'facture-FAC-2026-000001.pdf');
+        $this->assertEquals($firstInvoiceData, $invoiceData->getArrayCopy());
+        $this->assertStringContainsString('Chez Test', $this->pdfTitle((string) $secondResponse->getContent()));
+        $this->assertStringNotContainsString('Nouveau Nom', $this->pdfTitle((string) $secondResponse->getContent()));
+
+        $html = view('pdf.invoice', $invoiceData->getArrayCopy())->render();
+        foreach (['Chez Test', '1 rue du Test', 'Poulet braisé', '12,00 EUR', '24,00 EUR', 'Awa', $serverName, 'RCCM : ANCIEN', '01/12/2026'] as $frozenText) {
+            $this->assertStringContainsString($frozenText, $html);
+        }
+        foreach (['Nouveau Nom', 'Nouvelle adresse', 'Poulet rôti', 'USD', 'Client modifié', 'Serveur renommé', 'RCCM : NOUVEAU'] as $laterText) {
+            $this->assertStringNotContainsString($laterText, $html);
+        }
+    }
+
+    /**
+     * Enregistre en base, à la première génération, la copie de tout ce que la facture affiche.
+     */
+    public function test_invoice_content_is_frozen_in_the_database_at_first_generation(): void
+    {
+        $this->configureRestaurant();
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines(['type' => 'emporter', 'nom_client' => 'Awa'], [['Poulet braisé', 2, '12.00']]);
+        Payment::factory()->for($order)->create(['caissier_id' => $cashier->id, 'mode' => 'carte', 'montant' => '24.00']);
+
+        $this->withToken($this->tokenFor($cashier))->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+
+        $content = Invoice::query()->sole()->contenu;
+        $this->assertSame(
+            ['numero' => 'FAC-2026-000001', 'issued_at' => '01/12/2026', 'paid_at' => '01/12/2026 16:00'],
+            $content['invoice'],
+        );
+        $this->assertSame(['name' => 'Chez Test', 'address' => '1 rue du Test', 'phone' => '0102030405'], $content['restaurant']);
+        $this->assertSame('Awa', $content['order']['nom_client']);
+        $this->assertSame('emporter', $content['order']['type']);
+        $this->assertSame(
+            [['nom' => 'Poulet braisé', 'quantite' => 2, 'prix_unitaire' => '12.00', 'sous_total' => '24.00']],
+            $content['order']['items'],
+        );
+        $this->assertSame('24.00', $content['order']['sous_total']);
+        $this->assertSame('24.00', $content['order']['total']);
+        $this->assertSame([['mode_label' => 'Carte', 'montant' => '24.00', 'paid_at' => '01/12/2026 16:00']], $content['payments']);
+        $this->assertSame('EUR', $content['currency']);
+    }
+
+    /**
+     * Refuse toute modification d'une facture émise, même directement par le modèle.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    #[DataProvider('issuedInvoiceChanges')]
+    public function test_issued_invoice_cannot_be_modified(array $changes): void
+    {
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines();
+        $this->withToken($this->tokenFor($cashier))->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+        $invoice = Invoice::query()->sole();
+        $originalAttributes = $invoice->getAttributes();
+
+        try {
+            $invoice->update($changes);
+            $this->fail('La facture émise a pu être modifiée.');
+        } catch (LogicException $exception) {
+            $this->assertSame('La facture '.$invoice->numero.' est émise : elle ne peut plus être modifiée.', $exception->getMessage());
+        }
+
+        $this->assertSame($originalAttributes, $invoice->fresh()?->getAttributes());
+    }
+
+    /**
+     * Refuse la suppression d'une facture émise, même directement par le modèle.
+     */
+    public function test_issued_invoice_cannot_be_deleted(): void
+    {
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines();
+        $this->withToken($this->tokenFor($cashier))->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+        $invoice = Invoice::query()->sole();
+
+        try {
+            $invoice->delete();
+            $this->fail('La facture émise a pu être supprimée.');
+        } catch (LogicException $exception) {
+            $this->assertSame('La facture '.$invoice->numero.' est émise : elle ne peut pas être supprimée.', $exception->getMessage());
+        }
+
+        $this->assertModelExists($invoice);
+    }
+
+    /**
+     * Ne donne à l'administrateur aucun moyen, par l'API, de modifier ou supprimer une facture ou sa commande.
+     */
+    public function test_admin_cannot_modify_or_delete_an_invoice_through_the_api(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = $this->paidOrderWithLines();
+        $token = $this->tokenFor($admin);
+        $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+        $originalAttributes = Invoice::query()->sole()->getAttributes();
+
+        $this->withToken($token)->putJson('/api/v1/orders/'.$order->id.'/invoice', ['numero' => 'FAC-2026-999999'])
+            ->assertStatus(405);
+        $this->withToken($token)->patchJson('/api/v1/orders/'.$order->id.'/invoice', ['numero' => 'FAC-2026-999999'])
+            ->assertStatus(405);
+        $this->withToken($token)->deleteJson('/api/v1/orders/'.$order->id.'/invoice')->assertStatus(405);
+        $this->withToken($token)->deleteJson('/api/v1/orders/'.$order->id)->assertStatus(409);
+
+        $this->assertSame($originalAttributes, Invoice::query()->sole()->getAttributes());
+    }
+
+    /**
+     * Fige une seule fois une facture émise avant la copie figée, en gardant son numéro et sa date.
+     */
+    public function test_invoice_issued_before_freezing_receives_its_frozen_copy_once(): void
+    {
+        $this->configureRestaurant();
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines([], [['Poulet braisé', 1, '12.00']]);
+        $invoice = Invoice::factory()->for($order)->create([
+            'numero' => 'FAC-2026-000042',
+            'issued_at' => '2026-11-30 10:00:00',
+        ]);
+        $invoiceData = $this->captureViewData('pdf.invoice');
+        $token = $this->tokenFor($cashier);
+
+        $this->assertNull($invoice->contenu);
+        $this->assertPdfDownload(
+            $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice'),
+            'facture-FAC-2026-000042.pdf',
+        );
+        MenuItem::query()->update(['nom' => 'Poulet rôti']);
+        $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+
+        $content = $invoice->refresh()->contenu;
+        $this->assertSame('FAC-2026-000042', $content['invoice']['numero']);
+        $this->assertSame('30/11/2026', $content['invoice']['issued_at']);
+        $this->assertSame('Poulet braisé', $invoiceData['order']['items'][0]['nom']);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('invoice_counters', 0);
+    }
+
+    /**
+     * Laisse le ticket de caisse calculé à la volée : il affiche le nom actuel d'un plat renommé.
+     */
+    public function test_receipt_ticket_stays_computed_live_after_an_invoice_is_issued(): void
+    {
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines([], [['Poulet braisé', 1, '12.00']]);
+        $receiptData = $this->captureViewData('pdf.receipt');
+        $token = $this->tokenFor($cashier);
+        $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+
+        MenuItem::query()->update(['nom' => 'Poulet rôti']);
+        $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/receipt')->assertOk();
+
+        $this->assertSame('Poulet rôti', $receiptData['order']['items'][0]['nom']);
     }
 }
