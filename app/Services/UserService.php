@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\DB;
 class UserService
 {
     /**
+     * Construit le service avec la gestion des photos de profil.
+     */
+    public function __construct(private ProfilePhotoService $profilePhotoService) {}
+
+    /**
      * Modifie un compte du personnel en protégeant l'administrateur connecté et le dernier administrateur actif.
      *
      * Les tokens du compte sont révoqués lorsque son rôle, son état ou son mot de passe change.
@@ -52,7 +57,9 @@ class UserService
     }
 
     /**
-     * Supprime un compte jamais utilisé dans une commande ou un paiement, ainsi que ses tokens.
+     * Supprime un compte jamais utilisé dans une commande ou un paiement, ainsi que ses tokens et sa photo.
+     *
+     * Le fichier de la photo n'est supprimé qu'après la validation de la transaction.
      */
     public function deleteUser(User $user, User $administrator): void
     {
@@ -60,7 +67,7 @@ class UserService
             abort(403, 'Vous ne pouvez pas supprimer votre propre compte.');
         }
 
-        DB::transaction(function () use ($user): void {
+        $photoPath = DB::transaction(function () use ($user): ?string {
             $lockedUser = User::query()
                 ->whereKey($user->getKey())
                 ->lockForUpdate()
@@ -76,7 +83,11 @@ class UserService
 
             $lockedUser->tokens()->delete();
             $lockedUser->delete();
+
+            return $lockedUser->photo;
         });
+
+        $this->profilePhotoService->deleteFile($photoPath);
     }
 
     /**

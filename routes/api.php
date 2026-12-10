@@ -25,6 +25,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::put('/me/password', [AuthController::class, 'updatePassword'])
         ->middleware('throttle:5,1')
         ->name('me.password');
+    Route::post('/me/photo', [AuthController::class, 'updatePhoto'])->name('me.photo.update');
+    Route::delete('/me/photo', [AuthController::class, 'deletePhoto'])->name('me.photo.destroy');
 
     Route::get('/admin/ping', fn () => response()->json(['message' => 'pong']))
         ->middleware('role:admin')
@@ -96,6 +98,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::match(['put', 'patch'], '/users/{user}', [UserController::class, 'update'])
             ->name('users.update');
         Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::post('/users/{user}/photo', [UserController::class, 'updatePhoto'])->name('users.photo.update');
+        Route::delete('/users/{user}/photo', [UserController::class, 'deletePhoto'])->name('users.photo.destroy');
     });
 
     Route::middleware('role:serveur,admin')->group(function (): void {
