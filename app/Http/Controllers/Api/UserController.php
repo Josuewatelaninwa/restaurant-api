@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreUserRequest;
+use App\Http\Requests\Api\UpdateProfilePhotoRequest;
 use App\Http\Requests\Api\UpdateUserRequest;
 use App\Http\Resources\Api\UserResource;
 use App\Models\User;
+use App\Services\ProfilePhotoService;
 use App\Services\UserService;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,9 +21,12 @@ use Laravel\Sanctum\PersonalAccessToken;
 class UserController extends Controller
 {
     /**
-     * Construit le contrôleur avec la logique de gestion des comptes.
+     * Construit le contrôleur avec la logique de gestion des comptes et des photos de profil.
      */
-    public function __construct(private UserService $userService) {}
+    public function __construct(
+        private UserService $userService,
+        private ProfilePhotoService $profilePhotoService,
+    ) {}
 
     /**
      * Recherche, filtre, trie et pagine les comptes du personnel.
@@ -112,6 +117,25 @@ class UserController extends Controller
         $this->userService->deleteUser($user, $request->user());
 
         return response()->json(['message' => 'Utilisateur supprimé.']);
+    }
+
+    /**
+     * Remplace la photo de profil de n'importe quel compte.
+     *
+     * Envoyer le fichier en multipart/form-data dans le champ `photo` : JPG, PNG ou WEBP de 2 Mo maximum.
+     * L'image est réduite à 256 x 256 px maximum et l'ancienne photo est supprimée.
+     */
+    public function updatePhoto(UpdateProfilePhotoRequest $request, User $user): UserResource
+    {
+        return UserResource::make($this->profilePhotoService->replace($user, $request->file('photo')));
+    }
+
+    /**
+     * Supprime la photo de profil de n'importe quel compte.
+     */
+    public function deletePhoto(User $user): UserResource
+    {
+        return UserResource::make($this->profilePhotoService->remove($user));
     }
 
     /**

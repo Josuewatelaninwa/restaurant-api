@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Order;
+use App\Models\Reservation;
 use App\Models\RestaurantTable;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -198,6 +199,40 @@ class RestaurantTableControllerTest extends TestCase
 
         $response->assertOk()->assertJsonPath('message', 'Table supprimée.');
         $this->assertDatabaseMissing('restaurant_tables', ['id' => $table->id]);
+    }
+
+    /**
+     * Refuse avec 409 la suppression d'une table attribuée à une réservation confirmée à venir.
+     */
+    public function test_admin_cannot_delete_a_table_with_an_upcoming_confirmed_reservation(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $table = RestaurantTable::factory()->create();
+        Reservation::factory()->confirmed($table)->create(['date_heure' => now()->addDay()]);
+
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/tables/'.$table->id);
+
+        $response->assertConflict()->assertJsonPath(
+            'message',
+            'Cette table est attribuée à une ou plusieurs réservations confirmées à venir et ne peut pas être supprimée.',
+        );
+        $this->assertModelExists($table);
+    }
+
+    /**
+     * Supprime une table dont les réservations sont passées ou annulées, en les détachant de la table.
+     */
+    public function test_past_or_cancelled_reservations_do_not_block_table_deletion(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $table = RestaurantTable::factory()->create();
+        $pastReservation = Reservation::factory()->honored($table)->create(['date_heure' => now()->subDays(2)]);
+        Reservation::factory()->for($table)->cancelled()->create(['date_heure' => now()->addDay()]);
+
+        $response = $this->withToken($this->tokenFor($admin))->deleteJson('/api/v1/tables/'.$table->id);
+
+        $response->assertOk();
+        $this->assertDatabaseHas('reservations', ['id' => $pastReservation->id, 'restaurant_table_id' => null]);
     }
 
     /**

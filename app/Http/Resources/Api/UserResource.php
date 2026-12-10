@@ -24,6 +24,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'role' => $this->role,
             'actif' => $this->actif,
+            'photo_url' => $this->photo ? asset('storage/'.$this->photo) : null,
         ];
     }
 }
