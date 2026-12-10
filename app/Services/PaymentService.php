@@ -88,6 +88,7 @@ class PaymentService
 
             $payment = $lockedOrder->payments()->create([
                 'montant' => MoneyAmount::fromCents($amountInCents),
+                'montant_recu' => $receivedInCents === null ? null : MoneyAmount::fromCents($receivedInCents),
                 'mode' => $data['mode'],
                 'caissier_id' => $cashier->id,
                 'paid_at' => now(),

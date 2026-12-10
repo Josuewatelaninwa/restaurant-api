@@ -1,25 +1,23 @@
-<section>
-    <h2>Paiements</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Mode</th>
-                <th class="amount">Montant</th>
-                <th>Date</th>
+{{-- Paiements du ticket de caisse : mode et montant, puis la monnaie rendue quand le montant reçu en espèces est connu. --}}
+<table>
+    @forelse ($payments as $payment)
+        <tr>
+            <td>{{ $payment['mode_label'] }}</td>
+            <td class="amount">{{ \App\Services\PdfMoneyFormatter::amount($payment['montant']) }}</td>
+        </tr>
+        @if (($payment['rendu'] ?? null) !== null)
+            <tr class="cash-detail">
+                <td>Montant reçu</td>
+                <td class="amount">{{ \App\Services\PdfMoneyFormatter::amount($payment['montant_recu']) }}</td>
             </tr>
-        </thead>
-        <tbody>
-            @forelse ($payments as $payment)
-                <tr>
-                    <td>{{ $payment['mode_label'] }}</td>
-                    <td class="amount">{{ \App\Services\PdfMoneyFormatter::format($payment['montant']) }}</td>
-                    <td>{{ $payment['paid_at'] }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="3">Aucun paiement.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
-</section>
+            <tr class="cash-detail">
+                <td>Monnaie rendue</td>
+                <td class="amount">{{ \App\Services\PdfMoneyFormatter::amount($payment['rendu']) }}</td>
+            </tr>
+        @endif
+    @empty
+        <tr>
+            <td colspan="2">Aucun paiement.</td>
+        </tr>
+    @endforelse
+</table>

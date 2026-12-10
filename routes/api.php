@@ -46,6 +46,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/orders/{order}/receipt', [PdfController::class, 'receipt'])
         ->middleware('role:caissier,admin,serveur')
         ->name('orders.receipt');
+    Route::get('/orders/{order}/invoice', [PdfController::class, 'invoice'])
+        ->middleware('role:caissier,admin,serveur')
+        ->name('orders.invoice');
     Route::get('/reports/daily', [PdfController::class, 'daily'])
         ->middleware('role:admin')
         ->name('reports.daily');

@@ -2,14 +2,17 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>QR codes des tables</title>
+    <title>{{ $restaurant['name'] }} — QR codes des tables</title>
     <style>
         @page { margin: 28px; }
-        body { color: #222; font-family: "DejaVu Sans", sans-serif; font-size: 11px; }
+        html, body { background-color: #ffffff; }
+        body { color: #1f1f1f; font-family: "DejaVu Sans", sans-serif; font-size: 11px; }
         h1, h2 { margin: 0 0 6px; }
         p { margin: 4px 0; }
-        .restaurant-header { border-bottom: 1px solid #999; margin-bottom: 10px; padding-bottom: 8px; }
-        .restaurant-header p { color: #555; }
+        .restaurant-header { border-bottom: 2px solid #F59E0B; margin-bottom: 10px; padding-bottom: 6px; }
+        .restaurant-logo { height: 16mm; margin-bottom: 2px; }
+        .restaurant-name { color: #101010; font-size: 16px; letter-spacing: 1px; margin: 0 0 2px; text-transform: uppercase; }
+        .restaurant-contact { color: #555555; font-size: 9px; margin: 1px 0; }
         table.sheet { border-collapse: separate; border-spacing: 10px; width: 100%; }
         td.card { border: 1px dashed #999; padding: 12px; text-align: center; vertical-align: top; width: 50%; }
         .card h2 { font-size: 20px; }

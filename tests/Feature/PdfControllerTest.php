@@ -2,13 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Models\Invoice;
+use App\Models\MenuItem;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\RestaurantTable;
 use App\Models\User;
+use App\Services\PdfReportService;
+use ArrayObject;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
+use Illuminate\View\View as BladeView;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -39,6 +47,22 @@ class PdfControllerTest extends TestCase
         return [
             'caissier' => ['caissier'],
             'administrateur' => ['admin'],
+        ];
+    }
+
+    /**
+     * Fournit chaque PDF produit par l'application, avec l'adresse qui le télécharge.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function restaurantDocuments(): array
+    {
+        return [
+            'ticket de caisse' => ['receipt'],
+            'facture' => ['invoice'],
+            'rapport journalier' => ['daily'],
+            'rapport de caisse' => ['cash'],
+            'feuille des QR codes' => ['qr-codes'],
         ];
     }
 
@@ -79,6 +103,103 @@ class PdfControllerTest extends TestCase
                 'mobile_money' => 'Mobile money',
             ],
         ]);
+    }
+
+    /**
+     * Crée une commande payée avec ses lignes ; le total est calculé à partir des lignes.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  list<array{string, int, string}>  $lines  nom du plat, quantité, prix unitaire
+     */
+    private function paidOrderWithLines(array $attributes = [], array $lines = [['Poulet braisé', 2, '12.00']]): Order
+    {
+        $totalInCents = 0;
+
+        foreach ($lines as [, $quantity, $unitPrice]) {
+            $totalInCents += (int) round((float) $unitPrice * 100) * $quantity;
+        }
+
+        $order = Order::factory()->create(array_merge([
+            'statut' => 'payee',
+            'total' => number_format($totalInCents / 100, 2, '.', ''),
+        ], $attributes));
+
+        foreach ($lines as [$name, $quantity, $unitPrice]) {
+            OrderItem::factory()
+                ->for($order)
+                ->for(MenuItem::factory()->state(['nom' => $name]), 'menuItem')
+                ->create(['quantite' => $quantity, 'prix_unitaire' => $unitPrice]);
+        }
+
+        return $order;
+    }
+
+    /**
+     * Mémorise les données transmises à une vue PDF à chacun de ses rendus.
+     *
+     * @return ArrayObject<string, mixed>
+     */
+    private function captureViewData(string $view): ArrayObject
+    {
+        $captured = new ArrayObject;
+
+        View::composer($view, function (BladeView $renderedView) use ($captured): void {
+            $captured->exchangeArray($renderedView->getData());
+        });
+
+        return $captured;
+    }
+
+    /**
+     * Lit le titre enregistré dans les métadonnées du PDF (écrit en UTF-16 par Dompdf).
+     */
+    private function pdfTitle(string $pdf): string
+    {
+        $this->assertSame(1, preg_match('/\/Title \((.*?)\)\n/s', $pdf, $matches), 'Le PDF n’a pas de titre.');
+        $title = strtr($matches[1], ['\\)' => ')', '\\(' => '(', '\\\\' => '\\', '\\r' => "\r"]);
+
+        return mb_convert_encoding(substr($title, 2), 'UTF-8', 'UTF-16BE');
+    }
+
+    /**
+     * Compte les pages du PDF.
+     */
+    private function pdfPageCount(string $pdf): int
+    {
+        return (int) preg_match_all('/\/Type \/Page\s/', $pdf);
+    }
+
+    /**
+     * Retourne la largeur et la hauteur des pages du PDF, en points.
+     *
+     * @return array{float, float}
+     */
+    private function pdfPageSize(string $pdf): array
+    {
+        $this->assertSame(1, preg_match('/\/MediaBox \[0\.000 0\.000 ([\d.]+) ([\d.]+)\]/', $pdf, $matches));
+
+        return [(float) $matches[1], (float) $matches[2]];
+    }
+
+    /**
+     * Indique si toutes les couleurs d'une image intégrée sont des gris (logo noir et blanc).
+     */
+    private function isGrayscaleImage(string $dataUri): bool
+    {
+        $image = imagecreatefromstring((string) base64_decode(substr($dataUri, strlen('data:image/png;base64,')), true));
+        $this->assertNotFalse($image, 'Le logo intégré n’est pas une image lisible.');
+
+        for ($x = 0; $x < imagesx($image); $x += 4) {
+            for ($y = 0; $y < imagesy($image); $y += 4) {
+                $color = imagecolorsforindex($image, imagecolorat($image, $x, $y));
+
+                if (max($color['red'], $color['green'], $color['blue']) - min($color['red'], $color['green'], $color['blue']) > 12) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -329,6 +450,7 @@ class PdfControllerTest extends TestCase
                     'prix_unitaire' => '10.00',
                     'sous_total' => '20.00',
                 ]],
+                'sous_total' => '20.00',
                 'total' => '32.50',
             ],
             'payments' => [[
@@ -451,5 +573,369 @@ class PdfControllerTest extends TestCase
         );
 
         $this->assertPdfDownload($response, 'recu-'.$order->id.'.pdf');
+    }
+
+    /**
+     * Vérifie que chaque PDF est un vrai PDF qui porte le nom du restaurant et intègre le logo préparé.
+     */
+    #[DataProvider('restaurantDocuments')]
+    public function test_every_pdf_starts_with_pdf_signature_and_carries_restaurant_name_and_logo(string $document): void
+    {
+        $this->configureRestaurant();
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = $this->paidOrderWithLines();
+        RestaurantTable::factory()->create(['numero' => 3]);
+        $url = match ($document) {
+            'receipt' => '/api/v1/orders/'.$order->id.'/receipt',
+            'invoice' => '/api/v1/orders/'.$order->id.'/invoice',
+            'daily' => '/api/v1/reports/daily?date=2026-12-01',
+            'cash' => '/api/v1/reports/cash?date_from=2026-12-01&date_to=2026-12-01',
+            'qr-codes' => '/api/v1/tables/qr-codes',
+        };
+
+        $pdf = (string) $this->withToken($this->tokenFor($admin))->get($url)->assertOk()->getContent();
+
+        $this->assertSame('%PDF', substr($pdf, 0, 4));
+        $this->assertStringContainsString('Chez Test', $this->pdfTitle($pdf));
+        $this->assertMatchesRegularExpression('/\/Subtype \/Image\s+\/Width '.PdfReportService::LOGO_WIDTH.'\b/', $pdf);
+    }
+
+    /**
+     * Charge le logo depuis resources/brand, sans URL distante : couleur pour la facture, noir pour le ticket.
+     */
+    public function test_pdf_logos_are_embedded_from_local_brand_files(): void
+    {
+        $this->configureRestaurant();
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines();
+        $receiptData = $this->captureViewData('pdf.receipt');
+        $invoiceData = $this->captureViewData('pdf.invoice');
+        $token = $this->tokenFor($cashier);
+
+        $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/receipt')->assertOk();
+        $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+
+        $receiptLogo = $receiptData['restaurant']['logo'];
+        $invoiceLogo = $invoiceData['restaurant']['logo'];
+        $this->assertStringStartsWith('data:image/png;base64,', $receiptLogo);
+        $this->assertStringStartsWith('data:image/png;base64,', $invoiceLogo);
+        $this->assertTrue($this->isGrayscaleImage($receiptLogo), 'Le ticket doit utiliser le logo noir.');
+        $this->assertFalse($this->isGrayscaleImage($invoiceLogo), 'La facture doit utiliser le logo en couleurs.');
+        $this->assertFalse(config('dompdf.options.enable_remote'));
+
+        $receiptHtml = view('pdf.receipt', $receiptData->getArrayCopy())->render();
+        $this->assertStringContainsString('src="data:image/png;base64,', $receiptHtml);
+        $this->assertStringNotContainsString('src="http', $receiptHtml);
+    }
+
+    /**
+     * Produit un ticket de 80 mm sur une seule page, dont la hauteur grandit avec le nombre de lignes.
+     */
+    public function test_receipt_is_an_80_mm_ticket_whose_height_follows_its_content(): void
+    {
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $shortOrder = $this->paidOrderWithLines();
+        $longOrder = $this->paidOrderWithLines([], array_map(
+            fn (int $line): array => ['Plat numéro '.$line, 1, '5.00'],
+            range(1, 25),
+        ));
+        $token = $this->tokenFor($cashier);
+
+        $shortTicket = (string) $this->withToken($token)
+            ->get('/api/v1/orders/'.$shortOrder->id.'/receipt')->assertOk()->getContent();
+        $longTicket = (string) $this->withToken($token)
+            ->get('/api/v1/orders/'.$longOrder->id.'/receipt')->assertOk()->getContent();
+        [$shortWidth, $shortHeight] = $this->pdfPageSize($shortTicket);
+        [$longWidth, $longHeight] = $this->pdfPageSize($longTicket);
+
+        $this->assertSame(1, $this->pdfPageCount($shortTicket));
+        $this->assertSame(1, $this->pdfPageCount($longTicket));
+        $this->assertEqualsWithDelta(PdfReportService::TICKET_WIDTH, $shortWidth, 0.01);
+        $this->assertEqualsWithDelta(PdfReportService::TICKET_WIDTH, $longWidth, 0.01);
+        $this->assertLessThan(841.89, $shortHeight, 'Un ticket court doit être plus court qu’une page A4.');
+        $this->assertGreaterThan($shortHeight + 300, $longHeight);
+    }
+
+    /**
+     * Affiche sur le ticket une commande QR à emporter, ses lignes, ses totaux et la monnaie rendue.
+     */
+    public function test_receipt_ticket_shows_takeaway_qr_order_lines_totals_and_change(): void
+    {
+        $this->configureRestaurant();
+        $cashier = User::factory()->create(['role' => 'caissier', 'name' => 'Caissier Test']);
+        $order = $this->paidOrderWithLines(
+            ['type' => 'emporter', 'origine' => 'qr', 'nom_client' => 'Awa'],
+            [['Poulet braisé', 2, '12.00'], ['Jus de gingembre', 1, '2.50']],
+        );
+        Payment::factory()->for($order)->create([
+            'caissier_id' => $cashier->id,
+            'mode' => 'especes',
+            'montant' => '26.50',
+            'montant_recu' => '30.00',
+        ]);
+        $receiptData = $this->captureViewData('pdf.receipt');
+
+        $this->withToken($this->tokenFor($cashier))->get('/api/v1/orders/'.$order->id.'/receipt')->assertOk();
+
+        $html = view('pdf.receipt', $receiptData->getArrayCopy())->render();
+        $this->assertStringContainsString('TICKET #'.$order->id, $html);
+        $this->assertStringContainsString('À emporter', $html);
+        $this->assertStringContainsString('Awa', $html);
+        $this->assertStringContainsString('Commande QR', $html);
+        $this->assertStringNotContainsString('Serveur', $html);
+        $this->assertStringContainsString('2 x Poulet braisé', $html);
+        $this->assertStringContainsString('24,00', $html);
+        $this->assertStringContainsString('à 12,00 l’unité', $html);
+        $this->assertStringContainsString('1 x Jus de gingembre', $html);
+        $this->assertStringContainsString('Sous-total', $html);
+        $this->assertStringContainsString('26,50 EUR', $html);
+        $this->assertStringContainsString('Espèces', $html);
+        $this->assertStringContainsString('Montant reçu', $html);
+        $this->assertStringContainsString('30,00', $html);
+        $this->assertStringContainsString('Monnaie rendue', $html);
+        $this->assertStringContainsString('3,50', $html);
+        $this->assertStringContainsString('Merci de votre visite<br>— Le plaisir de bien servir', $html);
+    }
+
+    /**
+     * Affiche la table et le serveur d'une commande sur place, sans monnaie rendue pour un paiement par carte.
+     */
+    public function test_receipt_ticket_shows_table_and_server_for_a_dine_in_card_payment(): void
+    {
+        $this->configureRestaurant();
+        $server = User::factory()->create(['role' => 'serveur', 'name' => 'Serveur Jean']);
+        $table = RestaurantTable::factory()->create(['numero' => 7]);
+        $order = $this->paidOrderWithLines(['type' => 'sur_place', 'restaurant_table_id' => $table->id, 'user_id' => $server->id]);
+        Payment::factory()->for($order)->create(['mode' => 'carte', 'montant' => '24.00']);
+        $receiptData = $this->captureViewData('pdf.receipt');
+
+        $this->withToken($this->tokenFor($server))->get('/api/v1/orders/'.$order->id.'/receipt')->assertOk();
+
+        $html = view('pdf.receipt', $receiptData->getArrayCopy())->render();
+        $this->assertMatchesRegularExpression('/<td>Table<\/td>\s*<td class="amount">7<\/td>/', $html);
+        $this->assertStringContainsString('Serveur Jean', $html);
+        $this->assertStringNotContainsString('À emporter', $html);
+        $this->assertStringNotContainsString('Commande QR', $html);
+        $this->assertStringNotContainsString('Monnaie rendue', $html);
+    }
+
+    /**
+     * Attribue le numéro de facture à la première génération puis le conserve, avec sa date d'émission.
+     */
+    public function test_invoice_keeps_the_same_number_from_one_generation_to_the_next(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines();
+        $token = $this->tokenFor($cashier);
+
+        $firstResponse = $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice');
+        $this->travel(3)->days();
+        $secondResponse = $this->withToken($token)->get('/api/v1/orders/'.$order->id.'/invoice');
+
+        $this->assertPdfDownload($firstResponse, 'facture-FAC-2026-000001.pdf');
+        $this->assertPdfDownload($secondResponse, 'facture-FAC-2026-000001.pdf');
+        $this->assertStringContainsString('FAC-2026-000001', $this->pdfTitle((string) $secondResponse->getContent()));
+        $this->assertDatabaseCount('invoices', 1);
+        $invoice = Invoice::query()->sole();
+        $this->assertSame($order->id, $invoice->order_id);
+        $this->assertSame('2026-12-01 16:00', $invoice->issued_at->format('Y-m-d H:i'));
+    }
+
+    /**
+     * Numérote les factures à la suite pour chaque année, sans jamais réutiliser un numéro.
+     */
+    public function test_invoice_numbers_are_sequential_per_year_and_never_reused(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $token = $this->tokenFor($cashier);
+        [$firstOrder, $secondOrder, $thirdOrder, $nextYearOrder] = [
+            $this->paidOrderWithLines(),
+            $this->paidOrderWithLines(),
+            $this->paidOrderWithLines(),
+            $this->paidOrderWithLines(),
+        ];
+
+        $this->withToken($token)->get('/api/v1/orders/'.$firstOrder->id.'/invoice')->assertOk();
+        $this->withToken($token)->get('/api/v1/orders/'.$secondOrder->id.'/invoice')->assertOk();
+        DB::table('invoices')->where('order_id', $secondOrder->id)->delete();
+        $this->withToken($token)->get('/api/v1/orders/'.$thirdOrder->id.'/invoice')->assertOk();
+        $this->travelTo(CarbonImmutable::parse('2027-01-02 09:00:00', 'UTC'));
+        $this->withToken($token)->get('/api/v1/orders/'.$nextYearOrder->id.'/invoice')->assertOk();
+
+        $this->assertSame(
+            [
+                $firstOrder->id => 'FAC-2026-000001',
+                $thirdOrder->id => 'FAC-2026-000003',
+                $nextYearOrder->id => 'FAC-2027-000001',
+            ],
+            Invoice::query()->orderBy('id')->pluck('numero', 'order_id')->all(),
+        );
+    }
+
+    /**
+     * Refuse la facture d'une commande non payée, sans consommer de numéro.
+     */
+    public function test_invoice_returns_409_when_order_is_not_paid(): void
+    {
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = Order::factory()->create(['statut' => 'servie']);
+
+        $this->withToken($this->tokenFor($cashier))
+            ->getJson('/api/v1/orders/'.$order->id.'/invoice')
+            ->assertStatus(409)
+            ->assertJsonPath(
+                'message',
+                'La facture est disponible uniquement pour une commande payée (statut actuel : servie).',
+            );
+
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('invoice_counters', 0);
+    }
+
+    /**
+     * Autorise caissier et administrateur à télécharger la facture de n'importe quelle commande payée.
+     */
+    #[DataProvider('receiptRoles')]
+    public function test_cashier_and_admin_can_download_an_invoice(string $role): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $user = User::factory()->create(['role' => $role]);
+        $order = $this->paidOrderWithLines();
+
+        $response = $this->withToken($this->tokenFor($user))->get('/api/v1/orders/'.$order->id.'/invoice');
+
+        $this->assertPdfDownload($response, 'facture-FAC-2026-000001.pdf');
+    }
+
+    /**
+     * Autorise un serveur à télécharger la facture de sa propre commande payée.
+     */
+    public function test_server_can_download_the_invoice_of_own_order(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $server = User::factory()->create(['role' => 'serveur']);
+        $order = $this->paidOrderWithLines(['user_id' => $server->id]);
+
+        $response = $this->withToken($this->tokenFor($server))->get('/api/v1/orders/'.$order->id.'/invoice');
+
+        $this->assertPdfDownload($response, 'facture-FAC-2026-000001.pdf');
+    }
+
+    /**
+     * Refuse à un serveur la facture d'une commande d'un autre serveur, sans créer de facture.
+     */
+    public function test_server_returns_403_for_another_servers_invoice(): void
+    {
+        $server = User::factory()->create(['role' => 'serveur']);
+        $order = $this->paidOrderWithLines();
+
+        $this->withToken($this->tokenFor($server))
+            ->getJson('/api/v1/orders/'.$order->id.'/invoice')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Vous ne pouvez consulter que les factures de vos propres commandes.');
+
+        $this->assertDatabaseCount('invoices', 0);
+    }
+
+    /**
+     * Refuse la facture au cuisinier et à un visiteur sans token.
+     */
+    public function test_invoice_returns_403_for_a_cook_and_401_without_a_token(): void
+    {
+        $cook = User::factory()->create(['role' => 'cuisinier']);
+        $order = $this->paidOrderWithLines();
+
+        $this->withToken($this->tokenFor($cook))
+            ->getJson('/api/v1/orders/'.$order->id.'/invoice')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Accès interdit.');
+
+        $this->app['auth']->forgetGuards();
+
+        $this->withHeaders(['Authorization' => ''])
+            ->getJson('/api/v1/orders/'.$order->id.'/invoice')
+            ->assertUnauthorized();
+    }
+
+    /**
+     * Affiche sur la facture son numéro, le client, le détail, le total, le paiement et les mentions.
+     */
+    public function test_invoice_shows_number_customer_lines_total_payment_and_footer_mentions(): void
+    {
+        $this->configureRestaurant();
+        config(['restaurant.invoice_legal_mentions' => 'RCCM : CD/LSH/TEST — NIF : A123']);
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = $this->paidOrderWithLines(['type' => 'emporter', 'nom_client' => null]);
+        Payment::factory()->for($order)->create(['caissier_id' => $cashier->id, 'mode' => 'carte', 'montant' => '24.00']);
+        $invoiceData = $this->captureViewData('pdf.invoice');
+
+        $this->withToken($this->tokenFor($cashier))->get('/api/v1/orders/'.$order->id.'/invoice')->assertOk();
+
+        $html = view('pdf.invoice', $invoiceData->getArrayCopy())->render();
+        $this->assertStringContainsString('FACTURE N° <span>FAC-2026-000001</span>', $html);
+        $this->assertStringContainsString('Chez Test', $html);
+        $this->assertStringContainsString('1 rue du Test', $html);
+        $this->assertStringContainsString('Client de passage', $html);
+        $this->assertStringContainsString('Poulet braisé', $html);
+        $this->assertStringContainsString('12,00 EUR', $html);
+        $this->assertStringContainsString('24,00 EUR', $html);
+        $this->assertStringContainsString('Carte', $html);
+        $this->assertStringContainsString('Facture acquittée le 01/12/2026 16:00', $html);
+        $this->assertStringContainsString('RCCM : CD/LSH/TEST — NIF : A123', $html);
+    }
+
+    /**
+     * Garde le rapport journalier sur une seule page, même avec dix plats dans le classement.
+     */
+    public function test_daily_report_fits_on_one_page_with_ten_dishes(): void
+    {
+        $this->configureRestaurant();
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = $this->paidOrderWithLines([], array_map(
+            fn (int $line): array => ['Plat du jour numéro '.$line, $line, '1000.00'],
+            range(1, 10),
+        ));
+        Payment::factory()->for($order)->create(['mode' => 'carte', 'montant' => $order->total]);
+        $dailyData = $this->captureViewData('pdf.daily-report');
+
+        $pdf = (string) $this->withToken($this->tokenFor($admin))
+            ->get('/api/v1/reports/daily?date=2026-12-01')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertCount(10, $dailyData['top_items']);
+        $this->assertSame(1, $this->pdfPageCount($pdf));
+    }
+
+    /**
+     * Affiche dans l'en-tête des rapports leur titre, leur période et leur date d'édition, sur fond blanc.
+     */
+    public function test_reports_header_shows_title_period_and_edition_date(): void
+    {
+        $this->configureRestaurant();
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 14:00:00', 'UTC'));
+        $admin = User::factory()->create(['role' => 'admin']);
+        $dailyData = $this->captureViewData('pdf.daily-report');
+        $cashData = $this->captureViewData('pdf.cash-report');
+        $token = $this->tokenFor($admin);
+
+        $this->withToken($token)->get('/api/v1/reports/daily?date=2026-12-01')->assertOk();
+        $this->withToken($token)->get('/api/v1/reports/cash?date_from=2026-11-30&date_to=2026-12-01')->assertOk();
+
+        $dailyHtml = view('pdf.daily-report', $dailyData->getArrayCopy())->render();
+        $this->assertStringContainsString('Rapport journalier', $dailyHtml);
+        $this->assertStringContainsString('Journée du 01/12/2026', $dailyHtml);
+        $this->assertStringContainsString('Édité le 01/12/2026 16:00', $dailyHtml);
+        $this->assertStringContainsString('background-color: #ffffff', $dailyHtml);
+
+        $cashHtml = view('pdf.cash-report', $cashData->getArrayCopy())->render();
+        $this->assertStringContainsString('Rapport de caisse', $cashHtml);
+        $this->assertStringContainsString('Du 30/11/2026 00:00 au 01/12/2026 23:59', $cashHtml);
+        $this->assertStringContainsString('Édité le 01/12/2026 16:00', $cashHtml);
     }
 }

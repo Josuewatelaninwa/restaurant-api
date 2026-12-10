@@ -9,6 +9,14 @@ class PdfMoneyFormatter
      */
     public static function format(string|int|float $amount): string
     {
-        return number_format((float) $amount, 2, ',', ' ').' '.(string) config('restaurant.currency');
+        return self::amount($amount).' '.(string) config('restaurant.currency');
+    }
+
+    /**
+     * Formate un montant sans devise, pour les colonnes étroites du ticket de caisse.
+     */
+    public static function amount(string|int|float $amount): string
+    {
+        return number_format((float) $amount, 2, ',', ' ');
     }
 }

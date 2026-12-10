@@ -211,6 +211,28 @@ class PaymentControllerTest extends TestCase
     }
 
     /**
+     * Enregistre le montant reçu en espèces pour imprimer la monnaie rendue, et rien pour la carte.
+     */
+    public function test_cash_payment_stores_the_amount_received_for_the_receipt(): void
+    {
+        $cashier = User::factory()->create(['role' => 'caissier']);
+        $order = Order::factory()->create(['statut' => 'servie', 'total' => '10.00']);
+        $token = $this->tokenFor($cashier);
+
+        $cashPaymentId = $this->withToken($token)->postJson(
+            '/api/v1/orders/'.$order->id.'/payments',
+            ['mode' => 'especes', 'montant' => '4.00', 'montant_recu' => '5.00'],
+        )->assertCreated()->json('data.id');
+        $cardPaymentId = $this->withToken($token)->postJson(
+            '/api/v1/orders/'.$order->id.'/payments',
+            ['mode' => 'carte', 'montant' => '6.00'],
+        )->assertCreated()->json('data.id');
+
+        $this->assertSame('5.00', Payment::query()->findOrFail($cashPaymentId)->montant_recu);
+        $this->assertNull(Payment::query()->findOrFail($cardPaymentId)->montant_recu);
+    }
+
+    /**
      * Solde exactement un total de 0,30 avec trois paiements de 0,10.
      */
     public function test_three_ten_cent_payments_settle_a_thirty_cent_order_exactly(): void
