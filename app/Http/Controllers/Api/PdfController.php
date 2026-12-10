@@ -29,8 +29,9 @@ class PdfController extends Controller
     /**
      * Télécharge la facture A4 d'une commande payée, avec les mêmes droits que le reçu.
      *
-     * Le numéro (par exemple FAC-2026-000123) est attribué à la première génération,
-     * puis réutilisé à chaque nouveau téléchargement de la même commande.
+     * À la première génération, la facture reçoit son numéro (par exemple FAC-2026-000123)
+     * et une copie figée de son contenu. Les téléchargements suivants rendent exactement
+     * la même facture, même si un plat ou les coordonnées du restaurant ont changé entre-temps.
      */
     public function invoice(
         Request $request,
@@ -40,7 +41,7 @@ class PdfController extends Controller
     ): Response {
         $this->ensureCanDownloadPaidOrderDocument($request, $order, 'la facture', 'les factures');
 
-        return $pdfReportService->invoice($order, $invoiceService->findOrIssue($order));
+        return $pdfReportService->invoice($invoiceService->findOrIssue($order));
     }
 
     /**

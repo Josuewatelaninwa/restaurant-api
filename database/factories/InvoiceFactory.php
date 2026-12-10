@@ -15,6 +15,8 @@ class InvoiceFactory extends Factory
      * Définit les attributs par défaut du modèle : une facture d'une commande payée.
      *
      * Le numéro suit le format réel (FAC-AAAA-000001) sans passer par le compteur annuel.
+     * La copie figée reste vide, comme pour une facture émise avant son existence :
+     * elle est enregistrée à la génération suivante du PDF.
      *
      * @return array<string, mixed>
      */
