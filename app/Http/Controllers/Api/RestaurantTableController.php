@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\ReservationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreRestaurantTableRequest;
 use App\Http\Requests\Api\UpdateRestaurantTableRequest;
@@ -68,6 +69,15 @@ class RestaurantTableController extends Controller
 
             if ($lockedTable->orders()->exists()) {
                 abort(409, 'Cette table est liée à une ou plusieurs commandes et ne peut pas être supprimée.');
+            }
+
+            $hasUpcomingReservations = $lockedTable->reservations()
+                ->where('statut', ReservationStatus::Confirmee->value)
+                ->where('date_heure', '>', now()->subMinutes((int) config('restaurant.reservation_duration_minutes')))
+                ->exists();
+
+            if ($hasUpcomingReservations) {
+                abort(409, 'Cette table est attribuée à une ou plusieurs réservations confirmées à venir et ne peut pas être supprimée.');
             }
 
             $lockedTable->delete();

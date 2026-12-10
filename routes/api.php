@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\MenuItemController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PdfController;
+use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\RestaurantTableController;
 use App\Http\Controllers\Api\ServiceCallController;
 use App\Http\Controllers\Api\StatsController;
@@ -101,6 +102,16 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
         Route::match(['put', 'patch'], '/orders/{order}', [OrderController::class, 'update'])
             ->name('orders.update');
+
+        Route::get('/reservations', [ReservationController::class, 'index'])->name('reservations.index');
+        Route::post('/reservations', [ReservationController::class, 'store'])->name('reservations.store');
+        Route::get('/reservations/{reservation}', [ReservationController::class, 'show'])->name('reservations.show');
+        Route::patch('/reservations/{reservation}/confirm', [ReservationController::class, 'confirm'])
+            ->name('reservations.confirm');
+        Route::patch('/reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])
+            ->name('reservations.cancel');
+        Route::patch('/reservations/{reservation}/honor', [ReservationController::class, 'honor'])
+            ->name('reservations.honor');
     });
 
     Route::patch('/menu-items/{menu_item}/availability', [MenuItemController::class, 'updateAvailability'])

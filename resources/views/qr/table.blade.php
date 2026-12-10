@@ -102,7 +102,9 @@
 
         .champ { display: block; min-width: 0; margin: 0 0 20px; padding: 0; border: 0; }
         .champ > label, .champ > legend { display: block; margin-bottom: 6px; padding: 0; font-weight: 700; }
-        .champ input[type="text"] { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--bordure-champ); border-radius: 12px; background: var(--fond); color: var(--texte); font: inherit; }
+        .champ input[type="text"], .champ input[type="tel"], .champ input[type="date"], .champ input[type="time"], .champ select, .champ textarea { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--bordure-champ); border-radius: 12px; background: var(--fond); color: var(--texte); font: inherit; }
+        .champ textarea { min-height: 72px; resize: vertical; }
+        .champs-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
         .segments { position: relative; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; border: 1px solid var(--bordure-champ); border-radius: 12px; }
         .segments input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
@@ -139,6 +141,14 @@
         .bouton-secondaire { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--bordure-champ); border-radius: 12px; background: transparent; color: var(--texte); font: inherit; font-weight: 700; cursor: pointer; }
         .bouton-secondaire:disabled { opacity: .45; cursor: not-allowed; }
         .note { margin: 8px 0 0; color: var(--texte-doux); font-size: .9rem; }
+
+        .reservation { margin: 0 0 24px; }
+        .reservation summary { display: flex; align-items: center; justify-content: center; list-style: none; }
+        .reservation summary::-webkit-details-marker { display: none; }
+        .reservation details[open] > summary { margin-bottom: 12px; }
+        .formulaire-reservation { padding: 16px; border: 1px solid var(--bordure); border-radius: 16px; background: var(--surface); }
+        .bouton-sombre { width: 100%; min-height: 48px; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--segment-actif-fond); color: var(--segment-actif-texte); font: inherit; font-weight: 800; cursor: pointer; }
+        .bouton-sombre:disabled { opacity: .45; cursor: not-allowed; }
         .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     </style>
 </head>
@@ -296,6 +306,66 @@
                 <p class="note">Votre demande d’addition est en cours.</p>
             @endif
         </section>
+
+        <section class="reservation" id="reservation">
+            <details @if ($errors->reservation->any()) open @endif>
+                <summary class="bouton-secondaire">Réserver une table</summary>
+                <form method="POST" action="{{ route('qr.reservations.store', ['table' => $table->qr_token]) }}" class="formulaire-reservation" data-envoi-unique>
+                    @csrf
+                    @if ($errors->reservation->any())
+                        <div class="alerte alerte-erreur" role="alert">
+                            <ul>
+                                @foreach ($errors->reservation->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    <div class="champ">
+                        <label for="reservation-nom">Votre nom</label>
+                        <input type="text" id="reservation-nom" name="nom_client" value="{{ old('nom_client') }}" maxlength="100" autocomplete="name" required>
+                    </div>
+
+                    <div class="champ">
+                        <label for="reservation-telephone">Téléphone</label>
+                        <input type="tel" id="reservation-telephone" name="telephone" value="{{ old('telephone') }}" maxlength="30" autocomplete="tel" inputmode="tel" required>
+                    </div>
+
+                    <div class="champs-ligne">
+                        <div class="champ">
+                            <label for="reservation-date">Date</label>
+                            <input type="date" id="reservation-date" name="date" value="{{ old('date') }}" min="{{ $reservationMinDate }}" max="{{ $reservationMaxDate }}" required>
+                        </div>
+                        <div class="champ">
+                            <label for="reservation-heure">Heure</label>
+                            <input type="time" id="reservation-heure" name="heure" value="{{ old('heure') }}" required>
+                        </div>
+                    </div>
+
+                    <div class="champ">
+                        <label for="reservation-personnes" id="libelle-personnes">Nombre de personnes</label>
+                        <select id="reservation-personnes" name="nombre_personnes">
+                            @for ($people = 1; $people <= 20; $people++)
+                                <option value="{{ $people }}" @selected((int) old('nombre_personnes', 2) === $people)>{{ $people }}</option>
+                            @endfor
+                        </select>
+                        <div class="compteur" role="group" aria-labelledby="libelle-personnes" data-compteur-personnes hidden>
+                            <button type="button" data-personnes="-1" aria-label="Retirer une personne">&minus;</button>
+                            <span class="quantite" data-personnes-affichage aria-live="polite">{{ (int) old('nombre_personnes', 2) }}</span>
+                            <button type="button" data-personnes="1" aria-label="Ajouter une personne">+</button>
+                        </div>
+                    </div>
+
+                    <div class="champ">
+                        <label for="reservation-note">Note (facultatif)</label>
+                        <textarea id="reservation-note" name="note" maxlength="255" rows="2">{{ old('note') }}</textarea>
+                    </div>
+
+                    <button type="submit" class="bouton-sombre">Envoyer la demande</button>
+                </form>
+            </details>
+        </section>
     </main>
 
     <script>
@@ -371,6 +441,61 @@
                     formulaireAppel.querySelector('button[type="submit"]').disabled = true;
                 });
             });
+
+            var detailsReservation = document.querySelector('#reservation details');
+            var nomReservation = document.getElementById('reservation-nom');
+            var selectPersonnes = document.getElementById('reservation-personnes');
+            var compteurPersonnes = document.querySelector('[data-compteur-personnes]');
+
+            if (nomReservation) {
+                if (nomReservation.value === '') {
+                    nomReservation.value = lire(CLE_NOM) || '';
+                }
+
+                nomReservation.addEventListener('input', function () {
+                    ecrire(CLE_NOM, nomReservation.value.trim());
+                });
+
+                detailsReservation.addEventListener('toggle', function () {
+                    var champNomCommande = document.getElementById('nom-client');
+
+                    if (detailsReservation.open && nomReservation.value === '' && champNomCommande) {
+                        nomReservation.value = champNomCommande.value.trim();
+                    }
+                });
+            }
+
+            if (selectPersonnes && compteurPersonnes) {
+                var PERSONNES_MAX = 20;
+                var affichagePersonnes = compteurPersonnes.querySelector('[data-personnes-affichage]');
+                var boutonRetirerPersonne = compteurPersonnes.querySelector('[data-personnes="-1"]');
+                var boutonAjouterPersonne = compteurPersonnes.querySelector('[data-personnes="1"]');
+                var afficherPersonnes = function () {
+                    var nombre = parseInt(selectPersonnes.value, 10) || 1;
+
+                    affichagePersonnes.textContent = String(nombre);
+                    boutonRetirerPersonne.disabled = nombre <= 1;
+                    boutonAjouterPersonne.disabled = nombre >= PERSONNES_MAX;
+                };
+
+                [boutonRetirerPersonne, boutonAjouterPersonne].forEach(function (bouton) {
+                    bouton.addEventListener('click', function () {
+                        var pas = parseInt(bouton.getAttribute('data-personnes'), 10);
+                        var nombre = Math.min(PERSONNES_MAX, Math.max(1, (parseInt(selectPersonnes.value, 10) || 1) + pas));
+
+                        selectPersonnes.value = String(nombre);
+                        afficherPersonnes();
+
+                        if (bouton.disabled) {
+                            (bouton === boutonRetirerPersonne ? boutonAjouterPersonne : boutonRetirerPersonne).focus();
+                        }
+                    });
+                });
+
+                selectPersonnes.hidden = true;
+                compteurPersonnes.hidden = false;
+                afficherPersonnes();
+            }
 
             var formulaire = document.getElementById('formulaire-commande');
             var champNom = document.getElementById('nom-client');

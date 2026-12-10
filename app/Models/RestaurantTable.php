@@ -74,4 +74,12 @@ class RestaurantTable extends Model
     {
         return $this->hasMany(Order::class, 'qr_table_id');
     }
+
+    /**
+     * Réservations auxquelles le personnel a attribué cette table.
+     */
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
+    }
 }

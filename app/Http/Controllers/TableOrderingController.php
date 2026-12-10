@@ -53,6 +53,8 @@ class TableOrderingController extends Controller
             'cartQuantities' => $cartQuantities,
             'cartItemCount' => array_sum($cartQuantities),
             'cartTotal' => MoneyAmount::fromCents($this->cartTotalInCents($cartQuantities, $categories)),
+            'reservationMinDate' => now()->toDateString(),
+            'reservationMaxDate' => now()->addDays((int) config('restaurant.reservation_max_days_ahead'))->toDateString(),
         ]);
     }
 
