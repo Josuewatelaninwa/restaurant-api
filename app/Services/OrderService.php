@@ -56,16 +56,22 @@ class OrderService
      * Enregistre une commande passée depuis le QR code d'une table, sans serveur,
      * en attente de validation, dans la limite des commandes non encore confirmées.
      *
+     * Une commande à emporter garde la table du QR code comme origine, mais ne l'occupe pas.
+     *
      * @param  array<int, array{menu_item_id: int, quantite: int}>  $items
      */
-    public function createQrOrder(RestaurantTable $table, array $items, ?string $customerName): Order
-    {
-        return DB::transaction(function () use ($table, $items, $customerName): Order {
+    public function createQrOrder(
+        RestaurantTable $table,
+        array $items,
+        ?string $customerName,
+        string $type = 'sur_place',
+    ): Order {
+        return DB::transaction(function () use ($table, $items, $customerName, $type): Order {
             $lockedTable = RestaurantTable::query()
                 ->whereKey($table->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
-            $pendingOrderCount = $lockedTable->orders()
+            $pendingOrderCount = $lockedTable->qrOrders()
                 ->where('statut', OrderStatus::AValider->value)
                 ->count();
 
@@ -78,14 +84,17 @@ class OrderService
                 ]);
             }
 
+            $isTakeaway = $type === 'emporter';
+
             return $this->storeOrder([
-                'type' => 'sur_place',
+                'type' => $isTakeaway ? 'emporter' : 'sur_place',
+                'qr_table_id' => $lockedTable->id,
                 'user_id' => null,
                 'nom_client' => $customerName,
                 'statut' => OrderStatus::AValider,
                 'origine' => 'qr',
                 'validated_at' => null,
-            ], $items, $lockedTable);
+            ], $items, $isTakeaway ? null : $lockedTable);
         });
     }
 

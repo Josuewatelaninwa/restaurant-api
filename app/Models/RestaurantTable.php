@@ -66,4 +66,12 @@ class RestaurantTable extends Model
     {
         return $this->hasMany(ServiceCall::class);
     }
+
+    /**
+     * Commandes passées depuis le QR code de la table, qu'elles soient sur place ou à emporter.
+     */
+    public function qrOrders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'qr_table_id');
+    }
 }

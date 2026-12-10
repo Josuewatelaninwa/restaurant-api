@@ -9,6 +9,7 @@ Route::get('/', function () {
 
 Route::prefix('t/{table:qr_token}')->name('qr.')->group(function (): void {
     Route::get('/', [TableOrderingController::class, 'show'])->name('show');
+    Route::post('/panier', [TableOrderingController::class, 'updateCart'])->name('cart.update');
 
     Route::middleware('throttle:table-qr')->group(function (): void {
         Route::post('/commandes', [TableOrderingController::class, 'storeOrder'])->name('orders.store');
