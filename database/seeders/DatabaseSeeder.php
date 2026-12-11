@@ -15,10 +15,20 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Insère les données de démonstration de l'application.
+     * Insère les données de démonstration de l'application, sauf en production.
+     *
+     * En production, rien n'est créé : les comptes de démonstration ont un mot de passe
+     * écrit dans ce fichier, lisible dans le dépôt public.
      */
     public function run(): void
     {
+        if (app()->isProduction()) {
+            $this->command?->error('Données de démonstration refusées en production : aucun compte, plat ni table n’a été créé.');
+            $this->command?->line('Créez le premier administrateur avec « php artisan admin:create ».');
+
+            return;
+        }
+
         $motDePasse = Hash::make('password123');
 
         foreach ([

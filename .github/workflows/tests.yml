@@ -44,6 +44,11 @@ jobs:
       - name: Installer les dépendances
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      # Échoue si un paquet de composer.lock a une faille de sécurité connue ; un paquet
+      # abandonné est seulement signalé.
+      - name: Vérifier les failles connues des paquets (composer audit)
+        run: composer audit --locked --abandoned=report
+
       - name: Préparer l'environnement
         run: |
           cp .env.example .env

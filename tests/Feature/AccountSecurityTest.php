@@ -91,11 +91,11 @@ class AccountSecurityTest extends TestCase
 
         $this->withToken($currentToken)->putJson('/api/v1/me/password', [
             'current_password' => 'password',
-            'password' => 'nouveau-secret',
-            'password_confirmation' => 'nouveau-secret',
+            'password' => 'nouveau-secret-2026',
+            'password_confirmation' => 'nouveau-secret-2026',
         ])->assertOk()->assertJsonPath('message', 'Mot de passe modifié. Vos autres appareils ont été déconnectés.');
 
-        $this->assertTrue(Hash::check('nouveau-secret', $user->refresh()->password));
+        $this->assertTrue(Hash::check('nouveau-secret-2026', $user->refresh()->password));
         $this->assertSame(['mobile'], $user->tokens()->pluck('name')->all());
 
         Auth::forgetGuards();
@@ -112,8 +112,8 @@ class AccountSecurityTest extends TestCase
 
         $this->withToken($token)->putJson('/api/v1/me/password', [
             'current_password' => 'incorrect',
-            'password' => 'nouveau-secret',
-            'password_confirmation' => 'nouveau-secret',
+            'password' => 'nouveau-secret-2026',
+            'password_confirmation' => 'nouveau-secret-2026',
         ])->assertUnprocessable()
             ->assertJsonPath('errors.current_password.0', 'Le mot de passe actuel est incorrect.');
 
@@ -134,5 +134,23 @@ class AccountSecurityTest extends TestCase
     {
         $this->postJson('/api/v1/logout-all')->assertUnauthorized();
         $this->putJson('/api/v1/me/password', [])->assertUnauthorized();
+    }
+
+    /**
+     * Refuse un nouveau mot de passe sans chiffre et garde l'ancien.
+     */
+    public function test_user_cannot_choose_a_weak_new_password(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('mobile')->plainTextToken;
+
+        $this->withToken($token)->putJson('/api/v1/me/password', [
+            'current_password' => 'password',
+            'password' => 'motdepasse',
+            'password_confirmation' => 'motdepasse',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.password', ['Le nouveau mot de passe doit contenir au moins un chiffre.']);
+
+        $this->assertTrue(Hash::check('password', $user->refresh()->password));
     }
 }

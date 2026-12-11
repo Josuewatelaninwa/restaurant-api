@@ -374,6 +374,63 @@ class MenuItemControllerTest extends TestCase
     }
 
     /**
+     * Supprime le fichier de l'image d'un plat et remet `image_url` à null sans toucher au plat.
+     */
+    public function test_admin_can_delete_the_image_of_a_menu_item(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('menu/a-retirer.jpg', 'image');
+        Storage::disk('public')->put('menu/autre-plat.jpg', 'image');
+        $menuItem = MenuItem::factory()->create(['nom' => 'Brochettes', 'image' => 'menu/a-retirer.jpg']);
+        MenuItem::factory()->create(['image' => 'menu/autre-plat.jpg']);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->withToken($admin->createToken('mobile')->plainTextToken)
+            ->deleteJson('/api/v1/menu-items/'.$menuItem->id.'/image');
+
+        $response->assertOk()
+            ->assertJsonPath('data.id', $menuItem->id)
+            ->assertJsonPath('data.nom', 'Brochettes')
+            ->assertJsonPath('data.image_url', null);
+        $this->assertDatabaseHas('menu_items', ['id' => $menuItem->id, 'image' => null]);
+        Storage::disk('public')->assertMissing('menu/a-retirer.jpg');
+        Storage::disk('public')->assertExists('menu/autre-plat.jpg');
+    }
+
+    /**
+     * Refuse aux autres rôles la suppression de l'image d'un plat, qui reste en place.
+     */
+    #[DataProvider('nonAdminRoles')]
+    public function test_non_admin_cannot_delete_the_image_of_a_menu_item(string $role): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('menu/a-garder.jpg', 'image');
+        $menuItem = MenuItem::factory()->create(['image' => 'menu/a-garder.jpg']);
+        $user = User::factory()->create(['role' => $role]);
+
+        $this->withToken($user->createToken('mobile')->plainTextToken)
+            ->deleteJson('/api/v1/menu-items/'.$menuItem->id.'/image')
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('menu_items', ['id' => $menuItem->id, 'image' => 'menu/a-garder.jpg']);
+        Storage::disk('public')->assertExists('menu/a-garder.jpg');
+    }
+
+    /**
+     * Rôles du personnel qui ne gèrent pas le menu.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function nonAdminRoles(): array
+    {
+        return [
+            'serveur' => ['serveur'],
+            'cuisinier' => ['cuisinier'],
+            'caissier' => ['caissier'],
+        ];
+    }
+
+    /**
      * Permet aux administrateurs et cuisiniers de modifier la disponibilité.
      */
     #[DataProvider('availabilityRoles')]
@@ -405,12 +462,106 @@ class MenuItemControllerTest extends TestCase
     }
 
     /**
-     * Crée un fichier PNG valide sans dépendre de l'extension GD.
+     * Réduit une grande image de plat à 800 pixels de côté en gardant ses proportions et son format.
+     */
+    public function test_dish_image_is_reduced_to_800_pixels_on_upload(): void
+    {
+        Storage::fake('public');
+        $category = Category::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->withToken($admin->createToken('mobile')->plainTextToken)
+            ->post('/api/v1/menu-items', [
+                'category_id' => $category->id,
+                'nom' => 'Plateau du chef',
+                'prix' => '18.00',
+                'image' => UploadedFile::fake()->image('grand.jpg', 1600, 1200),
+            ]);
+
+        $response->assertCreated();
+        $menuItem = MenuItem::query()->findOrFail($response->json('data.id'));
+        $this->assertStringStartsWith('menu/', $menuItem->image);
+        $this->assertStringEndsWith('.jpg', $menuItem->image);
+        $this->assertStoredImage($menuItem->image, 800, 600, 'image/jpeg');
+    }
+
+    /**
+     * Garde la taille d'une petite image de plat au lieu de l'agrandir.
+     */
+    public function test_small_dish_image_is_not_enlarged(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('menu/ancienne.jpg', 'ancienne image');
+        $menuItem = MenuItem::factory()->create(['image' => 'menu/ancienne.jpg']);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->withToken($admin->createToken('mobile')->plainTextToken)
+            ->patch('/api/v1/menu-items/'.$menuItem->id, [
+                'image' => UploadedFile::fake()->image('petite.png', 300, 200),
+            ]);
+
+        $response->assertOk();
+        $this->assertStoredImage((string) $menuItem->refresh()->image, 300, 200, 'image/png');
+    }
+
+    /**
+     * Refuse, à la création comme à la modification, une image de plus de 6000 pixels de côté.
+     */
+    #[DataProvider('menuItemImageRequests')]
+    public function test_dish_image_wider_than_6000_pixels_is_refused(string $method, bool $existingMenuItem): void
+    {
+        Storage::fake('public');
+        $category = Category::factory()->create();
+        $menuItem = $existingMenuItem ? MenuItem::factory()->create(['nom' => 'Plat existant']) : null;
+        $admin = User::factory()->create(['role' => 'admin']);
+        $uri = $menuItem === null ? '/api/v1/menu-items' : '/api/v1/menu-items/'.$menuItem->id;
+
+        $response = $this->withToken($admin->createToken('mobile')->plainTextToken)
+            ->{$method}($uri, [
+                'category_id' => $category->id,
+                'nom' => 'Plat panoramique',
+                'prix' => '9.00',
+                'image' => UploadedFile::fake()->image('immense.png', 6001, 10),
+            ], ['Accept' => 'application/json']);
+
+        $response->assertUnprocessable()
+            ->assertJsonPath('errors.image.0', 'L’image ne peut pas dépasser 6000 pixels de côté.');
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertDatabaseMissing('menu_items', ['nom' => 'Plat panoramique']);
+    }
+
+    /**
+     * Requêtes qui envoient une image de plat : création et modification.
+     *
+     * @return array<string, array{string, bool}>
+     */
+    public static function menuItemImageRequests(): array
+    {
+        return [
+            'création' => ['post', false],
+            'modification' => ['patch', true],
+        ];
+    }
+
+    /**
+     * Vérifie les dimensions et le format réel d'une image enregistrée sur le disque public.
+     */
+    private function assertStoredImage(string $path, int $width, int $height, string $mimeType): void
+    {
+        $imageInfo = getimagesizefromstring((string) Storage::disk('public')->get($path));
+
+        $this->assertNotFalse($imageInfo, 'Le fichier enregistré n’est pas une image lisible.');
+        $this->assertSame([$width, $height], [$imageInfo[0], $imageInfo[1]]);
+        $this->assertSame($mimeType, $imageInfo['mime']);
+    }
+
+    /**
+     * Crée un fichier PNG 1×1 valide (contrôles CRC corrects), décodable par GD.
      */
     private function validPngUpload(string $name): UploadedFile
     {
         $contents = base64_decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/rmoAAAAASUVORK5CYII=',
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4P9P4PwAHMQLLg39xVAAAAABJRU5ErkJggg==',
             true,
         );
 

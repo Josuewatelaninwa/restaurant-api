@@ -548,6 +548,36 @@ class OrderControllerTest extends TestCase
     }
 
     /**
+     * Compte toute la journée demandée, de 00:00:00 à 23:59:59, sans déborder sur les jours voisins.
+     */
+    public function test_order_date_filters_cover_whole_days(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $dayBefore = Order::factory()->create(['created_at' => '2025-03-10 23:59:59']);
+        $firstSecond = Order::factory()->create(['created_at' => '2025-03-11 00:00:00']);
+        $lastSecond = Order::factory()->create(['created_at' => '2025-03-11 23:59:59']);
+        $dayAfter = Order::factory()->create(['created_at' => '2025-03-12 00:00:00']);
+        $token = $this->tokenFor($admin);
+
+        $dayResponse = $this->withToken($token)->getJson('/api/v1/orders?date=2025-03-11');
+        $fromResponse = $this->withToken($token)->getJson('/api/v1/orders?date_from=2025-03-11');
+        $toResponse = $this->withToken($token)->getJson('/api/v1/orders?date_to=2025-03-11');
+
+        $this->assertEqualsCanonicalizing(
+            [$firstSecond->id, $lastSecond->id],
+            $dayResponse->assertOk()->json('data.*.id'),
+        );
+        $this->assertEqualsCanonicalizing(
+            [$firstSecond->id, $lastSecond->id, $dayAfter->id],
+            $fromResponse->assertOk()->json('data.*.id'),
+        );
+        $this->assertEqualsCanonicalizing(
+            [$dayBefore->id, $firstSecond->id, $lastSecond->id],
+            $toResponse->assertOk()->json('data.*.id'),
+        );
+    }
+
+    /**
      * Retourne une erreur de validation française si le tri demandé n'est pas autorisé.
      */
     public function test_order_index_rejects_an_unapproved_sort_column(): void

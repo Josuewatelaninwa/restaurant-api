@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Events\ReservationCreated;
+use App\Events\ReservationStatusChanged;
 use App\Models\Reservation;
 use App\Models\RestaurantTable;
 use App\Models\User;
@@ -520,5 +521,71 @@ class ReservationControllerTest extends TestCase
 
         $response->assertConflict()->assertJsonPath('message', $expectedMessage);
         $this->assertDatabaseHas('reservations', ['id' => $reservation->id, 'statut' => $status]);
+    }
+
+    /**
+     * Changements de statut diffusés en temps réel : statut de départ, action, statut d'arrivée.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function broadcastStatusChanges(): array
+    {
+        return [
+            'confirmer une demande' => ['demandee', 'confirm', 'confirmee'],
+            'annuler une réservation confirmée' => ['confirmee', 'cancel', 'annulee'],
+            'honorer une réservation confirmée' => ['confirmee', 'honor', 'honoree'],
+        ];
+    }
+
+    /**
+     * Diffuse au personnel la réservation confirmée, annulée ou honorée, avec son ancien statut.
+     */
+    #[DataProvider('broadcastStatusChanges')]
+    public function test_status_change_is_broadcast_with_the_previous_status(
+        string $status,
+        string $action,
+        string $expectedStatus,
+    ): void {
+        Event::fake([ReservationStatusChanged::class]);
+        $table = RestaurantTable::factory()->create();
+        $reservation = Reservation::factory()->create([
+            'nom_client' => 'Awa Mukendi',
+            'statut' => $status,
+            'restaurant_table_id' => $status === 'confirmee' ? $table->id : null,
+        ]);
+
+        $this->withToken($this->tokenForRole('serveur'))
+            ->patchJson('/api/v1/reservations/'.$reservation->id.'/'.$action, ['restaurant_table_id' => $table->id])
+            ->assertOk();
+
+        Event::assertDispatchedTimes(ReservationStatusChanged::class, 1);
+        Event::assertDispatched(
+            ReservationStatusChanged::class,
+            function (ReservationStatusChanged $event) use ($reservation, $status, $expectedStatus, $table): bool {
+                $payload = $event->broadcastWith();
+
+                return $event->broadcastOn()[0]->name === 'private-reservations'
+                    && $event->broadcastAs() === 'reservation.statut-modifie'
+                    && $payload['reservation']['id'] === $reservation->id
+                    && $payload['reservation']['statut'] === $expectedStatus
+                    && $payload['reservation']['table']['id'] === $table->id
+                    && $payload['ancien_statut'] === $status;
+            },
+        );
+    }
+
+    /**
+     * Ne diffuse rien quand le changement de statut est refusé.
+     */
+    public function test_refused_status_change_is_not_broadcast(): void
+    {
+        Event::fake([ReservationStatusChanged::class]);
+        $reservation = Reservation::factory()->create(['statut' => 'annulee']);
+
+        $this->withToken($this->tokenForRole('admin'))
+            ->patchJson('/api/v1/reservations/'.$reservation->id.'/cancel')
+            ->assertConflict();
+
+        Event::assertNotDispatched(ReservationStatusChanged::class);
     }
 }

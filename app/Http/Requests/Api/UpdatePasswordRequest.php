@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rules\Password;
 
 class UpdatePasswordRequest extends FormRequest
 {
@@ -24,7 +25,7 @@ class UpdatePasswordRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'string', 'current_password:sanctum'],
-            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed', 'different:current_password'],
+            'password' => ['required', 'string', 'max:255', 'confirmed', 'different:current_password', Password::defaults()],
         ];
     }
 
@@ -45,6 +46,8 @@ class UpdatePasswordRequest extends FormRequest
             'password.max' => 'Le nouveau mot de passe ne peut pas dépasser 255 caractères.',
             'password.confirmed' => 'La confirmation du nouveau mot de passe ne correspond pas.',
             'password.different' => 'Le nouveau mot de passe doit être différent de l’actuel.',
+            'password.password.letters' => 'Le nouveau mot de passe doit contenir au moins une lettre.',
+            'password.password.numbers' => 'Le nouveau mot de passe doit contenir au moins un chiffre.',
         ];
     }
 }

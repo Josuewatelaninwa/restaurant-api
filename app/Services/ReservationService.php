@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ReservationStatus;
 use App\Events\ReservationCreated;
+use App\Events\ReservationStatusChanged;
 use App\Models\Reservation;
 use App\Models\RestaurantTable;
 use Carbon\CarbonInterface;
@@ -58,11 +59,13 @@ class ReservationService
             $this->ensureTransitionIsAllowed($lockedReservation, ReservationStatus::Confirmee);
             $table = $this->lockTable($tableId);
             $this->ensureTableIsFree($table, $lockedReservation->date_heure, $lockedReservation->id);
+            $previousStatus = $lockedReservation->statut;
 
             $lockedReservation->update([
                 'statut' => ReservationStatus::Confirmee,
                 'restaurant_table_id' => $table->id,
             ]);
+            ReservationStatusChanged::dispatch($lockedReservation, $previousStatus);
 
             return $lockedReservation->load('restaurantTable');
         });
@@ -85,14 +88,16 @@ class ReservationService
     }
 
     /**
-     * Verrouille la réservation, vérifie la transition et enregistre le nouveau statut.
+     * Verrouille la réservation, vérifie la transition, enregistre le nouveau statut et le diffuse.
      */
     private function changeStatus(Reservation $reservation, ReservationStatus $nextStatus): Reservation
     {
         return DB::transaction(function () use ($reservation, $nextStatus): Reservation {
             $lockedReservation = $this->lockReservation($reservation);
             $this->ensureTransitionIsAllowed($lockedReservation, $nextStatus);
+            $previousStatus = $lockedReservation->statut;
             $lockedReservation->update(['statut' => $nextStatus]);
+            ReservationStatusChanged::dispatch($lockedReservation, $previousStatus);
 
             return $lockedReservation->load('restaurantTable');
         });

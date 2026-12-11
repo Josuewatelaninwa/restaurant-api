@@ -38,4 +38,21 @@ class DatabaseSeederTest extends TestCase
             User::query()->where('email', 'admin@resto.test')->value('password'),
         ));
     }
+
+    /**
+     * Ne crée aucune donnée de démonstration en production, et l'explique.
+     */
+    public function test_database_seeder_creates_nothing_in_production(): void
+    {
+        $this->app->detectEnvironment(fn (): string => 'production');
+
+        $this->artisan('db:seed', ['--force' => true])
+            ->expectsOutputToContain('Données de démonstration refusées en production')
+            ->expectsOutputToContain('php artisan admin:create')
+            ->assertSuccessful();
+
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('menu_items', 0);
+        $this->assertDatabaseCount('restaurant_tables', 0);
+    }
 }

@@ -325,6 +325,37 @@ class TableOrderingControllerTest extends TestCase
     }
 
     /**
+     * Place « Appeler un serveur » et « Demander l'addition » juste sous le nom, avant le type de commande,
+     * et garde le nom rattaché au formulaire de commande.
+     */
+    public function test_call_buttons_sit_right_under_the_customer_name(): void
+    {
+        $table = RestaurantTable::factory()->create();
+        MenuItem::factory()->create(['nom' => 'Burger maison']);
+
+        $response = $this->get($this->pageUrl($table));
+
+        $response->assertOk()
+            ->assertSeeInOrder(['Votre nom', 'Appeler un serveur', 'Demander l’addition', 'Type de commande', 'Burger maison'])
+            ->assertSee('name="nom_client" form="formulaire-commande"', false)
+            ->assertSee('id="formulaire-commande"', false);
+    }
+
+    /**
+     * Garde les boutons d'appel quand le menu est vide, même sans champ de nom.
+     */
+    public function test_call_buttons_stay_available_when_the_menu_is_empty(): void
+    {
+        $table = RestaurantTable::factory()->create();
+
+        $response = $this->get($this->pageUrl($table));
+
+        $response->assertOk()
+            ->assertSeeInOrder(['Appeler un serveur', 'Demander l’addition', 'Le menu n’est pas disponible pour le moment.'])
+            ->assertDontSee('id="nom-client"', false);
+    }
+
+    /**
      * Enregistre une commande sur place par QR code : elle occupe la table et garde la table d'origine.
      */
     public function test_customer_on_site_order_occupies_the_table(): void
@@ -590,5 +621,19 @@ class TableOrderingControllerTest extends TestCase
 
         $this->post($this->pageUrl($table).'/panier', ['quantites' => $cart, 'ajuster' => $juice->id.':moins'])
             ->assertSessionHasInput('quantites', [$burger->id => 20]);
+    }
+
+    /**
+     * Limite les mises à jour du panier à 60 par minute et par appareil, plus largement que les envois.
+     */
+    public function test_cart_updates_return_429_after_60_per_minute(): void
+    {
+        $table = RestaurantTable::factory()->create();
+
+        for ($attempt = 1; $attempt <= 60; $attempt++) {
+            $this->post($this->pageUrl($table).'/panier')->assertRedirect();
+        }
+
+        $this->post($this->pageUrl($table).'/panier')->assertTooManyRequests();
     }
 }

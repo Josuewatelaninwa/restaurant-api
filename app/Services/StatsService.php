@@ -196,7 +196,10 @@ class StatsService
     }
 
     /**
-     * Calcule les durées de cuisine avec Carbon sans charger les commandes complètes.
+     * Calcule les durées de cuisine avec Carbon, en lisant les commandes par paquets de 500.
+     *
+     * `lazyById()` borne la mémoire même sur une longue période : seules les colonnes utiles
+     * d'un paquet à la fois sont chargées, côté PHP comme dans le tampon du pilote MySQL.
      */
     public function kitchen(CarbonImmutable $dateFrom, CarbonImmutable $dateTo): array
     {
@@ -213,8 +216,8 @@ class StatsService
             Order::query()
                 ->whereBetween('created_at', [$start, $end])
                 ->whereNotNull('validated_at')
-                ->select(['created_at', 'preparation_started_at', 'ready_at', 'served_at'])
-                ->cursor() as $order
+                ->select(['id', 'created_at', 'preparation_started_at', 'ready_at', 'served_at'])
+                ->lazyById(500) as $order
         ) {
             $this->addDuration(
                 $durations['attente'],

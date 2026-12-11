@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\RestaurantTable;
 use App\Models\User;
 use App\Services\OrderService;
+use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -129,16 +130,18 @@ class OrderController extends Controller
             });
         }
 
+        // Bornes de journée plutôt que whereDate() : MySQL peut ainsi utiliser l'index sur created_at.
         if (isset($filters['date'])) {
-            $orders->whereDate('created_at', $filters['date']);
+            $day = CarbonImmutable::createFromFormat('Y-m-d', $filters['date']);
+            $orders->whereBetween('created_at', [$day->startOfDay(), $day->endOfDay()]);
         }
 
         if (isset($filters['date_from'])) {
-            $orders->whereDate('created_at', '>=', $filters['date_from']);
+            $orders->where('created_at', '>=', CarbonImmutable::createFromFormat('Y-m-d', $filters['date_from'])->startOfDay());
         }
 
         if (isset($filters['date_to'])) {
-            $orders->whereDate('created_at', '<=', $filters['date_to']);
+            $orders->where('created_at', '<=', CarbonImmutable::createFromFormat('Y-m-d', $filters['date_to'])->endOfDay());
         }
 
         $isKitchenQueue = $user->role === 'cuisinier'

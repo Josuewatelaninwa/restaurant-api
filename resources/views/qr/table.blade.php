@@ -91,17 +91,17 @@
 
         h1, h2 { font-family: var(--police-titre); font-weight: 600; line-height: 1.2; }
         h1 { margin: 0 0 6px; font-size: 1.75rem; text-align: center; }
-        h2 { margin: 0 0 4px; font-size: 1.3rem; }
+        h2 { margin: 0 0 4px; font-size: 1.3rem; text-align: center; }
         h3 { margin: 0; font-size: 1rem; font-weight: 700; }
         .sous-titre { margin: 0 0 20px; color: var(--texte-doux); text-align: center; }
 
         .alerte { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; }
         .alerte ul { margin: 0; padding-left: 18px; }
-        .alerte-succes { border: 1px solid var(--bordure); border-left: 4px solid var(--dore); }
+        .alerte-succes { border: 1px solid var(--bordure); border-left: 4px solid var(--dore); text-align: center; }
         .alerte-erreur { background: var(--rouge); color: var(--blanc); }
 
         .champ { display: block; min-width: 0; margin: 0 0 20px; padding: 0; border: 0; }
-        .champ > label, .champ > legend { display: block; margin-bottom: 6px; padding: 0; font-weight: 700; }
+        .champ > label, .champ > legend { display: block; width: 100%; margin-bottom: 6px; padding: 0; font-weight: 700; text-align: center; }
         .champ input[type="text"], .champ input[type="tel"], .champ input[type="date"], .champ input[type="time"], .champ select, .champ textarea { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--bordure-champ); border-radius: 12px; background: var(--fond); color: var(--texte); font: inherit; }
         .champ textarea { min-height: 72px; resize: vertical; }
         .champs-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -131,16 +131,17 @@
         .bouton-principal:disabled { opacity: .45; cursor: not-allowed; }
 
         .carte { margin: 0 0 24px; padding: 14px 16px; border: 1px solid var(--bordure); border-radius: 16px; background: var(--surface); }
+        .carte > p { margin: 0; text-align: center; }
         .commande { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--bordure); }
         .carte h2 + .commande { border-top: 0; }
         .commande p { margin: 2px 0 0; color: var(--texte-doux); font-size: .9rem; }
         .statut { display: inline-block; margin-top: 6px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 999px; color: var(--accent-texte); font-size: .85rem; font-weight: 700; }
 
-        .aide { margin: 0 0 24px; }
-        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+        .aide { margin: 0 0 20px; }
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .bouton-secondaire { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--bordure-champ); border-radius: 12px; background: transparent; color: var(--texte); font: inherit; font-weight: 700; cursor: pointer; }
         .bouton-secondaire:disabled { opacity: .45; cursor: not-allowed; }
-        .note { margin: 8px 0 0; color: var(--texte-doux); font-size: .9rem; }
+        .note { margin: 8px 0 0; color: var(--texte-doux); font-size: .9rem; text-align: center; }
 
         .reservation { margin: 0 0 24px; }
         .reservation summary { display: flex; align-items: center; justify-content: center; list-style: none; }
@@ -194,6 +195,37 @@
             </div>
         @endif
 
+        @if ($categories->isNotEmpty())
+            {{-- Le nom est hors du formulaire de commande pour que les boutons d'appel, qui ont leurs
+                 propres formulaires, s'affichent juste dessous ; l'attribut form le rattache à la commande. --}}
+            <div class="champ">
+                <label for="nom-client">Votre nom</label>
+                <input type="text" id="nom-client" name="nom_client" form="formulaire-commande" value="{{ old('nom_client') }}" maxlength="100" autocomplete="name" enterkeyhint="done" required>
+            </div>
+        @endif
+
+        <section class="aide" aria-labelledby="titre-aide">
+            <h2 id="titre-aide" class="visually-hidden">Besoin d’aide ?</h2>
+            <div class="actions">
+                <form method="POST" action="{{ route('qr.calls.store', ['table' => $table->qr_token]) }}" data-envoi-unique>
+                    @csrf
+                    <input type="hidden" name="type" value="serveur">
+                    <button type="submit" class="bouton-secondaire">Appeler un serveur</button>
+                </form>
+                <form method="POST" action="{{ route('qr.calls.store', ['table' => $table->qr_token]) }}" data-envoi-unique>
+                    @csrf
+                    <input type="hidden" name="type" value="addition">
+                    <button type="submit" class="bouton-secondaire">Demander l’addition</button>
+                </form>
+            </div>
+            @if (in_array('serveur', $pendingCallTypes, true))
+                <p class="note">Un serveur a été prévenu.</p>
+            @endif
+            @if (in_array('addition', $pendingCallTypes, true))
+                <p class="note">Votre demande d’addition est en cours.</p>
+            @endif
+        </section>
+
         @if ($categories->isEmpty())
             <section class="carte">
                 <p>Le menu n’est pas disponible pour le moment. Appelez un serveur si besoin.</p>
@@ -205,11 +237,6 @@
             <form method="POST" action="{{ route('qr.orders.store', ['table' => $table->qr_token]) }}" id="formulaire-commande" data-devise="{{ config('restaurant.currency') }}">
                 @csrf
                 <button type="submit" class="visually-hidden" formaction="{{ $cartUrl }}" formnovalidate name="ajuster" value="" tabindex="-1" aria-hidden="true">Actualiser le panier</button>
-
-                <div class="champ">
-                    <label for="nom-client">Votre nom</label>
-                    <input type="text" id="nom-client" name="nom_client" value="{{ old('nom_client') }}" maxlength="100" autocomplete="name" enterkeyhint="done" required>
-                </div>
 
                 <fieldset class="champ">
                     <legend>Type de commande</legend>
@@ -284,28 +311,6 @@
                 @endforeach
             </section>
         @endif
-
-        <section class="aide" aria-labelledby="titre-aide">
-            <h2 id="titre-aide">Besoin d’aide ?</h2>
-            <div class="actions">
-                <form method="POST" action="{{ route('qr.calls.store', ['table' => $table->qr_token]) }}" data-envoi-unique>
-                    @csrf
-                    <input type="hidden" name="type" value="serveur">
-                    <button type="submit" class="bouton-secondaire">Appeler un serveur</button>
-                </form>
-                <form method="POST" action="{{ route('qr.calls.store', ['table' => $table->qr_token]) }}" data-envoi-unique>
-                    @csrf
-                    <input type="hidden" name="type" value="addition">
-                    <button type="submit" class="bouton-secondaire">Demander l’addition</button>
-                </form>
-            </div>
-            @if (in_array('serveur', $pendingCallTypes, true))
-                <p class="note">Un serveur a été prévenu.</p>
-            @endif
-            @if (in_array('addition', $pendingCallTypes, true))
-                <p class="note">Votre demande d’addition est en cours.</p>
-            @endif
-        </section>
 
         <section class="reservation" id="reservation">
             <details @if ($errors->reservation->any()) open @endif>

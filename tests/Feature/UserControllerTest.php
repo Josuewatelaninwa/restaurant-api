@@ -40,6 +40,19 @@ class UserControllerTest extends TestCase
     }
 
     /**
+     * Fournit des mots de passe trop faibles et le message attendu.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function weakPasswords(): array
+    {
+        return [
+            'sans chiffre' => ['motdepasse', 'Le mot de passe doit contenir au moins un chiffre.'],
+            'sans lettre' => ['12345678', 'Le mot de passe doit contenir au moins une lettre.'],
+        ];
+    }
+
+    /**
      * Crée un administrateur actif.
      */
     private function createAdministrator(): User
@@ -219,11 +232,11 @@ class UserControllerTest extends TestCase
         $server->createToken('mobile');
 
         $this->withToken($this->tokenFor($administrator))->patchJson("/api/v1/users/{$server->id}", [
-            'password' => 'nouveau-secret',
-            'password_confirmation' => 'nouveau-secret',
+            'password' => 'nouveau-secret-2026',
+            'password_confirmation' => 'nouveau-secret-2026',
         ])->assertOk();
 
-        $this->assertTrue(Hash::check('nouveau-secret', $server->refresh()->password));
+        $this->assertTrue(Hash::check('nouveau-secret-2026', $server->refresh()->password));
         $this->assertSame(0, $server->tokens()->count());
     }
 
@@ -258,8 +271,8 @@ class UserControllerTest extends TestCase
         $token = $this->tokenFor($administrator);
 
         $this->withToken($token)->patchJson("/api/v1/users/{$administrator->id}", [
-            'password' => 'nouveau-secret',
-            'password_confirmation' => 'nouveau-secret',
+            'password' => 'nouveau-secret-2026',
+            'password_confirmation' => 'nouveau-secret-2026',
         ])->assertOk();
 
         $this->assertSame(['test'], $administrator->tokens()->pluck('name')->all());
@@ -360,5 +373,32 @@ class UserControllerTest extends TestCase
             ->assertJsonPath('message', 'Vous ne pouvez pas supprimer votre propre compte.');
 
         $this->assertModelExists($administrator);
+    }
+
+    /**
+     * Refuse un mot de passe sans lettre ou sans chiffre, à la création comme à la modification d'un compte.
+     */
+    #[DataProvider('weakPasswords')]
+    public function test_admin_cannot_create_or_reset_an_account_with_a_weak_password(string $password, string $message): void
+    {
+        $administrator = $this->createAdministrator();
+        $user = User::factory()->create(['role' => 'serveur']);
+        $token = $this->tokenFor($administrator);
+
+        $this->withToken($token)->postJson('/api/v1/users', [
+            'name' => 'Nouveau Serveur',
+            'email' => 'nouveau@resto.test',
+            'password' => $password,
+            'password_confirmation' => $password,
+            'role' => 'serveur',
+        ])->assertUnprocessable()->assertJsonPath('errors.password', [$message]);
+
+        $this->withToken($token)->patchJson('/api/v1/users/'.$user->id, [
+            'password' => $password,
+            'password_confirmation' => $password,
+        ])->assertUnprocessable()->assertJsonPath('errors.password', [$message]);
+
+        $this->assertDatabaseMissing('users', ['email' => 'nouveau@resto.test']);
+        $this->assertTrue(Hash::check('password', $user->refresh()->password));
     }
 }

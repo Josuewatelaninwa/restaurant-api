@@ -1,58 +1,121 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Furaha Restaurant — API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Backend de l'application **Furaha Restaurant** : l'API utilisée par l'app mobile Flutter du personnel, la page web publique ouverte par le QR code de chaque table, le temps réel et les documents PDF (tickets, factures, rapports).
 
-## About Laravel
+| Élément | Technologie |
+| --- | --- |
+| API | Laravel 13, PHP 8.3, Sanctum (tokens), routes sous `/api/v1` |
+| Base de données | MySQL ou MariaDB |
+| Temps réel | Laravel Reverb (WebSocket) et la file d'attente |
+| PDF | Dompdf |
+| Documentation de l'API | Scramble, sur `/docs/api` (environnement local uniquement) |
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Prérequis
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.3 avec les extensions `bcmath`, `ctype`, `curl`, `fileinfo`, `gd`, `intl`, `mbstring`, `openssl`, `pdo_mysql`, `tokenizer`, `xml` et `zip`.
+- Composer 2.
+- MySQL 8 ou MariaDB 10.6 et plus (XAMPP convient sur Windows).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Sous XAMPP, `gd` doit être activée dans `php.ini` : retirer le `;` devant `extension=gd`, puis redémarrer Apache.
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Installation
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/Josuewatelaninwa/restaurant-api.git
+cd restaurant-api
+composer install
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Créer ensuite une base vide, par exemple `restaurant_db`, en `utf8mb4`.
 
-## Contributing
+## Configuration du fichier .env
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Les clés les plus importantes :
 
-## Code of Conduct
+| Clé | Rôle |
+| --- | --- |
+| `APP_URL` | adresse du serveur vue par les téléphones, par exemple `http://192.168.1.10:8000`. Elle sert aussi à construire les adresses des photos et des QR codes : jamais `localhost` si des téléphones se connectent. |
+| `DB_*` | connexion à la base MySQL |
+| `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | identifiants du serveur temps réel. N'importe quelles valeurs aléatoires, par exemple `php -r "echo bin2hex(random_bytes(16));"`. La clé publique est aussi à mettre dans la configuration de l'app Flutter. |
+| `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | adresse du serveur Reverb, vue par Laravel et par l'app |
+| `RESTAURANT_*` | nom, adresse, téléphone, devise, mentions légales des factures, règles des réservations |
+| `SANCTUM_TOKEN_EXPIRATION` | durée de validité d'une connexion de l'app, en minutes (720 = 12 heures) |
+| `TRUSTED_PROXIES` | vide sur le PC ; en production, adresse du proxy placé devant l'application |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+`RESTAURANT_INVOICE_LEGAL_MENTIONS` (RCCM, Id. Nat., NIF) doit être renseignée avant la première facture : chaque facture émise est figée et ne changera plus.
 
-## Security Vulnerabilities
+## Base de données
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+php artisan migrate
+php artisan storage:link
+```
 
-## License
+Pour le développement seulement, des données de démonstration (comptes, menu, tables) :
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+php artisan db:seed
+```
+
+## Lancer l'application en local
+
+Trois terminaux sont nécessaires, chacun ouvert dans le dossier du projet :
+
+```bash
+# 1. L'API et la page QR, accessibles depuis les téléphones du même Wi-Fi
+php artisan serve --host=0.0.0.0 --port=8000
+
+# 2. Le serveur temps réel
+php artisan reverb:start
+
+# 3. La file d'attente : sans elle, aucun écran ne se met à jour en temps réel
+php artisan queue:work
+```
+
+Sous Windows, le port 8000 (et 8080 pour Reverb) doit être autorisé dans le pare-feu pour le réseau privé.
+
+## Comptes de démonstration
+
+Créés par `php artisan db:seed`, **réservés au développement**. Ils partagent un même mot de passe, défini dans `database/seeders/DatabaseSeeder.php` et donc lisible dans ce dépôt public.
+
+| E-mail | Rôle |
+| --- | --- |
+| `admin@resto.test` | admin |
+| `serveur@resto.test` | serveur |
+| `cuisinier@resto.test` | cuisinier |
+| `caissier@resto.test` | caissier |
+
+En production, le seeder refuse de s'exécuter. Le premier administrateur se crée avec :
+
+```bash
+php artisan admin:create
+```
+
+## Tests
+
+Les tests utilisent une base SQLite en mémoire : ils ne touchent jamais à la base MySQL.
+
+```bash
+php artisan test
+vendor/bin/pint
+```
+
+GitHub Actions lance les tests, la vérification de mise en forme et `composer audit` à chaque pull request et à chaque push sur `main`.
+
+## Mise en production
+
+Voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) : serveur Ubuntu, HTTPS, processus permanents, tâche planifiée et sauvegardes.
+
+## Organisation du code
+
+| Dossier | Contenu |
+| --- | --- |
+| `app/Http/Controllers` | réception des requêtes de l'API et de la page QR |
+| `app/Http/Requests` | validations, avec messages en français |
+| `app/Http/Resources` | mise en forme des réponses JSON |
+| `app/Services` | règles métier : commandes, paiements, factures, PDF, statistiques, images |
+| `app/Events` | événements temps réel diffusés par Reverb |
+| `resources/views/pdf`, `resources/views/qr` | documents PDF et page QR des clients |
+| `tests/Feature` | tests de chaque route |

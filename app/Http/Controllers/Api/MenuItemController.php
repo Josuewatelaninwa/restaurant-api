@@ -8,6 +8,7 @@ use App\Http\Requests\Api\UpdateAvailabilityRequest;
 use App\Http\Requests\Api\UpdateMenuItemRequest;
 use App\Http\Resources\Api\MenuItemResource;
 use App\Models\MenuItem;
+use App\Services\ImageResizer;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,16 @@ use RuntimeException;
 #[Group('Plats', 'Plats du menu : recherche, filtres, image et disponibilité.', weight: 4)]
 class MenuItemController extends Controller
 {
+    /**
+     * Plus grand côté d'une image de plat enregistrée, en pixels.
+     */
+    public const IMAGE_MAX_DIMENSION = 800;
+
+    /**
+     * Construit le contrôleur avec la réduction d'images commune aux photos et aux plats.
+     */
+    public function __construct(private ImageResizer $imageResizer) {}
+
     /**
      * Recherche, filtre, trie et pagine les plats avec leur catégorie chargée.
      */
@@ -153,17 +164,31 @@ class MenuItemController extends Controller
     }
 
     /**
-     * Enregistre une image de menu et signale explicitement un échec du disque.
+     * Retire l'image d'un plat : le fichier est supprimé du disque et `image_url` devient null.
+     *
+     * Sans effet si le plat n'a pas d'image : la réponse est la même.
+     */
+    public function destroyImage(MenuItem $menuItem): MenuItemResource
+    {
+        $image = $menuItem->image;
+        $menuItem->update(['image' => null]);
+        $this->deleteImage($image);
+
+        return MenuItemResource::make($menuItem->load('category'));
+    }
+
+    /**
+     * Réduit l'image du plat à 800 px maximum de côté, la réencode et l'enregistre.
      */
     private function storeImage(UploadedFile $image): string
     {
-        $path = $image->store('menu', 'public');
-
-        if (! is_string($path) || $path === '') {
-            throw new RuntimeException('Impossible d’enregistrer l’image du plat.');
-        }
-
-        return $path;
+        return $this->imageResizer->storeResized(
+            $image,
+            'menu',
+            self::IMAGE_MAX_DIMENSION,
+            'image',
+            'L’image est illisible ou endommagée.',
+        );
     }
 
     /**

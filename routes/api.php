@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PdfController;
 use App\Http\Controllers\Api\ReservationController;
+use App\Http\Controllers\Api\RestaurantController;
 use App\Http\Controllers\Api\RestaurantTableController;
 use App\Http\Controllers\Api\ServiceCallController;
 use App\Http\Controllers\Api\StatsController;
@@ -15,7 +16,7 @@ use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])
-    ->middleware('throttle:5,1')
+    ->middleware('throttle:login')
     ->name('login');
 
 Route::middleware('auth:sanctum')->group(function (): void {
@@ -27,6 +28,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->name('me.password');
     Route::post('/me/photo', [AuthController::class, 'updatePhoto'])->name('me.photo.update');
     Route::delete('/me/photo', [AuthController::class, 'deletePhoto'])->name('me.photo.destroy');
+
+    Route::get('/restaurant', [RestaurantController::class, 'show'])->name('restaurant.show');
 
     Route::get('/admin/ping', fn () => response()->json(['message' => 'pong']))
         ->middleware('role:admin')
@@ -84,6 +87,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             ->name('menu-items.update');
         Route::delete('/menu-items/{menu_item}', [MenuItemController::class, 'destroy'])
             ->name('menu-items.destroy');
+        Route::delete('/menu-items/{menu_item}/image', [MenuItemController::class, 'destroyImage'])
+            ->name('menu-items.image.destroy');
         Route::delete('/orders/{order}', [OrderController::class, 'destroy'])->name('orders.destroy');
         Route::post('/tables', [RestaurantTableController::class, 'store'])->name('tables.store');
         Route::match(['put', 'patch'], '/tables/{table}', [RestaurantTableController::class, 'update'])

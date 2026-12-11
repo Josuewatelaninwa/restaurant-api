@@ -161,4 +161,65 @@ class AuthControllerTest extends TestCase
         $this->postJson('/api/login', $credentials)->assertNotFound();
         $this->postJson('/api/v1/login', $credentials)->assertOk();
     }
+
+    /**
+     * Limite la connexion par e-mail et par adresse IP : un collègue sur le même Wi-Fi peut encore se connecter.
+     */
+    public function test_login_is_limited_per_email_and_ip_without_blocking_colleagues(): void
+    {
+        $blockedUser = User::factory()->create();
+        $colleague = User::factory()->create();
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/v1/login', ['email' => $blockedUser->email, 'password' => 'incorrect'])
+                ->assertUnauthorized();
+        }
+
+        $this->postJson('/api/v1/login', ['email' => strtoupper($blockedUser->email), 'password' => 'password'])
+            ->assertTooManyRequests();
+        $this->postJson('/api/v1/login', ['email' => $colleague->email, 'password' => 'password'])
+            ->assertOk();
+    }
+
+    /**
+     * Derrière un proxy de confiance, lit la vraie adresse du client : chaque client a sa propre limite.
+     */
+    public function test_trusted_proxy_gives_each_client_its_own_login_limit(): void
+    {
+        config(['trustedproxy.proxies' => '10.0.0.1']);
+        $user = User::factory()->create();
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.1']);
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->withHeader('X-Forwarded-For', '203.0.113.10')
+                ->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'incorrect'])
+                ->assertUnauthorized();
+        }
+
+        $this->withHeader('X-Forwarded-For', '203.0.113.10')
+            ->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertTooManyRequests();
+        $this->withHeader('X-Forwarded-For', '203.0.113.20')
+            ->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertOk();
+    }
+
+    /**
+     * Sans proxy de confiance, ignore l'en-tête X-Forwarded-For : il ne permet pas de contourner la limite.
+     */
+    public function test_forwarded_for_header_is_ignored_without_a_trusted_proxy(): void
+    {
+        config(['trustedproxy.proxies' => null]);
+        $user = User::factory()->create();
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->withHeader('X-Forwarded-For', '203.0.113.10')
+                ->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'incorrect'])
+                ->assertUnauthorized();
+        }
+
+        $this->withHeader('X-Forwarded-For', '203.0.113.20')
+            ->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertTooManyRequests();
+    }
 }

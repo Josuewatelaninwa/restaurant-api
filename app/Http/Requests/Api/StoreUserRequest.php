@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class StoreUserRequest extends FormRequest
 {
@@ -27,7 +28,7 @@ class StoreUserRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
-            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
+            'password' => ['required', 'string', Password::defaults(), 'max:255', 'confirmed'],
             'role' => ['required', 'string', Rule::in(User::ROLES)],
             'actif' => ['sometimes', 'boolean'],
         ];
@@ -53,6 +54,8 @@ class StoreUserRequest extends FormRequest
             'password.min' => 'Le mot de passe doit contenir au moins 8 caractères.',
             'password.max' => 'Le mot de passe ne peut pas dépasser 255 caractères.',
             'password.confirmed' => 'La confirmation du mot de passe ne correspond pas.',
+            'password.password.letters' => 'Le mot de passe doit contenir au moins une lettre.',
+            'password.password.numbers' => 'Le mot de passe doit contenir au moins un chiffre.',
             'role.required' => 'Le rôle est obligatoire.',
             'role.string' => 'Le rôle doit être une chaîne de caractères.',
             'role.in' => 'Le rôle doit être admin, serveur, cuisinier ou caissier.',

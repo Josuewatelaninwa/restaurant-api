@@ -102,10 +102,12 @@ L'API diffuse les changements en direct avec Laravel Reverb, qui utilise le prot
 |---|---|---|
 | `private-commandes` | tout le personnel actif | `commande.creee`, `commande.statut-modifie`, `commande.modifiee`, `commande.supprimee` |
 | `private-appels` | serveurs, caissiers et administrateurs | `appel.cree`, `appel.traite` |
+| `private-reservations` | serveurs et administrateurs | `reservation.creee`, `reservation.statut-modifie` |
 
 - `commande.creee`, `commande.statut-modifie` et `commande.modifiee` contiennent la commande complète dans `commande`, au même format que `GET /orders/{order}`. `commande.statut-modifie` ajoute `ancien_statut`.
 - `commande.supprimee` contient `commande_id`, `table_id` et `statut`.
 - `appel.cree` et `appel.traite` contiennent l'appel dans `appel`, au même format que `GET /service-calls`.
+- `reservation.creee` et `reservation.statut-modifie` contiennent la réservation complète dans `reservation`, au même format que `GET /reservations/{reservation}`. `reservation.statut-modifie` (confirmée, annulée ou honorée) ajoute `ancien_statut`.
 
 Chaque application garde les événements utiles à son rôle : la cuisine suit les statuts `en_attente` et `en_preparation`, les serveurs les commandes `a_valider` et `prete`, la caisse les commandes `servie`.
 

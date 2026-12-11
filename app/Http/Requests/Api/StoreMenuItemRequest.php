@@ -2,11 +2,17 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Http\Requests\Concerns\ValidatesImageDimensions;
+use App\Services\ImageResizer;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreMenuItemRequest extends FormRequest
 {
+    use ValidatesImageDimensions;
+
     /**
      * Autorise la création d'un plat, protégée par le middleware de rôle.
      */
@@ -29,6 +35,22 @@ class StoreMenuItemRequest extends FormRequest
             'prix' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
             'disponible' => ['sometimes', 'boolean'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ];
+    }
+
+    /**
+     * Vérifie que l'image est lisible et ne dépasse pas 6000 pixels de côté avant sa réduction.
+     *
+     * @return array<int, Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            $this->imageDimensionsCheck(
+                'image',
+                'L’image est illisible ou endommagée.',
+                'L’image ne peut pas dépasser '.ImageResizer::MAX_SOURCE_DIMENSION.' pixels de côté.',
+            ),
         ];
     }
 
